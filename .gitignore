@@ -1,0 +1,15 @@
+.gradle/
+build/
+.kotlin/
+local.properties
+.idea/
+*.iml
+.DS_Store
+iosApp/build/
+xcuserdata/
+DerivedData/
+# Eigene Signierung (Bundle-ID, Apple-Team) – nicht ins Repo
+iosApp/Config/Local.xcconfig
+*.xcuserstate
+project.xcworkspace/
+.claude/

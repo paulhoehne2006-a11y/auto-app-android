@@ -1,0 +1,349 @@
+package de.autoapp.obd.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/*
+ * Gemeinsame Bausteine nach dem Design-Entwurf.
+ * Maße: Seitenrand 18 dp, Abstand zwischen Karten 12 dp, Karten-Radius 22 dp, Knöpfe 44 dp hoch.
+ */
+
+val ScreenPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 24.dp)
+val CardGap: Dp = 12.dp
+
+/** Scrollbare Seite mit Standardabständen. */
+@Composable
+fun ScreenColumn(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(ScreenPadding),
+        verticalArrangement = Arrangement.spacedBy(CardGap),
+        content = content,
+    )
+}
+
+/** Seitentitel „Mein Golf“ / „Verbrauch“ mit Untertitel und optionalem Element rechts. */
+@Composable
+fun ScreenHeader(
+    title: String,
+    subtitle: String? = null,
+    onBack: (() -> Unit)? = null,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    val c = colors()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) {
+            IconCircleButton(AppIcons.Back, "Zurück", onBack)
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = c.text, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
+            if (subtitle != null) Text(subtitle, color = c.muted, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+        trailing()
+    }
+}
+
+/** Karte: Hintergrund, 1 dp Rahmen, Radius 22. */
+@Composable
+fun AppCard(
+    modifier: Modifier = Modifier,
+    padding: PaddingValues = PaddingValues(16.dp),
+    spacing: Dp = 12.dp,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val c = colors()
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        modifier.fillMaxWidth()
+            .clip(shape)
+            .background(c.card)
+            .border(1.dp, c.border, shape)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .padding(padding),
+        verticalArrangement = Arrangement.spacedBy(spacing),
+        content = content,
+    )
+}
+
+/** Runder Knopf 44 dp (Pille). primary = Akzentfarbe, sonst Kartenfarbe mit Rahmen. */
+@Composable
+fun PillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    primary: Boolean = true,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+) {
+    val c = colors()
+    val shape = RoundedCornerShape(22.dp)
+    val bg = if (primary) c.accent else c.card
+    val fg = if (primary) c.onAccent else c.text
+    Row(
+        modifier.height(44.dp)
+            .clip(shape)
+            .background(if (enabled) bg else bg.copy(alpha = 0.4f))
+            .then(if (primary) Modifier else Modifier.border(1.dp, c.track, shape))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (icon != null) {
+            Icon(icon, null, tint = fg, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(text, color = fg, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+/** Runder Icon-Knopf 44 dp (Einstellungen, Foto ändern, Zurück). */
+@Composable
+fun IconCircleButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = colors()
+    Box(
+        modifier.size(44.dp)
+            .clip(CircleShape)
+            .background(c.card)
+            .border(1.dp, c.track, CircleShape)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription, tint = c.text, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** Kleine graue Überschrift über einem Wert („Kilometerstand“). */
+@Composable
+fun Label(text: String, modifier: Modifier = Modifier) {
+    Text(text, color = colors().muted, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, modifier = modifier)
+}
+
+/** Großer Wert mit kleiner Einheit: „128.450 km“. */
+@Composable
+fun BigValue(value: String, unit: String?, color: Color = colors().text, size: Int = 30) {
+    val c = colors()
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text(value, color = color, fontSize = size.sp, lineHeight = (size + 6).sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
+        if (unit != null) {
+            Text(" $unit", color = c.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 4.dp))
+        }
+    }
+}
+
+/** Kachel wie im Verbrauch-Entwurf: Label, Wert, Einheit. */
+@Composable
+fun StatTile(label: String, value: String, unit: String, modifier: Modifier = Modifier) {
+    val c = colors()
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        modifier.clip(shape).background(c.card).border(1.dp, c.border, shape).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(label, color = c.muted, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(value, color = c.text, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(unit, color = c.muted, fontSize = 11.sp, lineHeight = 15.sp)
+    }
+}
+
+/** Umschalter wie „3 Monate | 6 Monate | 12 Monate“. */
+@Composable
+fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val c = colors()
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.card).padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        options.forEachIndexed { i, label ->
+            val on = i == selected
+            Box(
+                Modifier.weight(1f).height(44.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(if (on) c.segmentOn else Color.Transparent)
+                    .clickable(role = Role.Tab) { onSelect(i) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, color = if (on) c.text else c.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+/** Fortschrittsbalken 6 dp (Tank). */
+@Composable
+fun ProgressBar(fraction: Float, modifier: Modifier = Modifier, color: Color = colors().accent) {
+    val c = colors()
+    Box(modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.track)) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp)).background(color))
+    }
+}
+
+/** Zeile wie im Cockpit-Entwurf: Titel, Untertitel, rechts Wert oder Element. */
+@Composable
+fun ListRow(
+    title: String,
+    subtitle: String? = null,
+    modifier: Modifier = Modifier,
+    trailingText: String? = null,
+    trailingColor: Color = colors().accent,
+    onClick: (() -> Unit)? = null,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    val c = colors()
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 52.dp)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = c.text, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, color = c.muted, fontSize = 12.sp, lineHeight = 16.sp)
+        }
+        if (trailingText != null) Text(trailingText, color = trailingColor, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        trailing()
+    }
+}
+
+/** Trennlinie innerhalb einer Karte. */
+@Composable
+fun CardDivider() = Box(Modifier.fillMaxWidth().height(1.dp).background(colors().border))
+
+/** Kleiner Status-Chip mit Punkt („Keine Fehler“, „Batterie 12,6 V“). */
+@Composable
+fun StatusChip(text: String, dot: Color, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    val c = colors()
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier.height(36.dp).clip(shape).background(c.card).border(1.dp, c.border, shape)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
+        Spacer(Modifier.width(8.dp))
+        Text(text, color = c.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+/** Eingabefeld im App-Stil. */
+@Composable
+fun AppTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    placeholder: String? = null,
+) {
+    val c = colors()
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        placeholder = placeholder?.let { { Text(it, color = c.muted) } },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        shape = RoundedCornerShape(14.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = c.text, unfocusedTextColor = c.text,
+            focusedBorderColor = c.accent, unfocusedBorderColor = c.border,
+            focusedLabelColor = c.accent, unfocusedLabelColor = c.muted,
+            cursorColor = c.accent,
+            focusedContainerColor = c.bg, unfocusedContainerColor = c.bg,
+        ),
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
+/** Einfacher Dialog mit Formular. [onConfirm] gibt true zurück, wenn die Eingabe gültig war. */
+@Composable
+fun FormDialog(
+    title: String,
+    confirmText: String = "Speichern",
+    onDismiss: () -> Unit,
+    onConfirm: () -> Boolean,
+    error: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val c = colors()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.card,
+        titleContentColor = c.text,
+        textContentColor = c.text,
+        title = { Text(title, fontWeight = FontWeight.ExtraBold) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                content()
+                if (error != null) Text(error, color = c.bad, fontSize = 13.sp)
+            }
+        },
+        confirmButton = { PillButton(confirmText, onClick = { if (onConfirm()) onDismiss() }) },
+        dismissButton = { PillButton("Abbrechen", onClick = onDismiss, primary = false) },
+    )
+}
+
+/** Schalter-Zeile für Einstellungen. */
+@Composable
+fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val c = colors()
+    ListRow(title, subtitle, onClick = { onChange(!checked) }) {
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = c.onAccent, checkedTrackColor = c.accent,
+                uncheckedThumbColor = c.muted, uncheckedTrackColor = c.track, uncheckedBorderColor = c.border,
+            ),
+        )
+    }
+}
+
+/** Hinweis „Beispielwerte“ in Warnfarbe. */
+@Composable
+fun SampleHint(text: String = "Beispielwerte – in den Einstellungen entfernbar") {
+    Text(text, color = colors().warn, fontSize = 12.sp, lineHeight = 16.sp)
+}

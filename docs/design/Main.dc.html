@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Golf App – Startseite</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<style>
+body{margin:0}
+a{color:#7CCBF5}a:hover{color:#B5E2FA}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #090D12; color: #F3F6F9; font-family: Manrope, system-ui, sans-serif; overflow: hidden">
+
+  <div style="display: flex; flex-direction: column; gap: 12px; padding: 40px 18px 0; flex-grow: 1">
+
+    <header style="display: flex; justify-content: space-between; align-items: center">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <h1 style="margin: 0; font-size: 28px; line-height: 34px; font-weight: 800; letter-spacing: -0.02em">Mein Golf</h1>
+        <div style="font-size: 13px; line-height: 18px; color: #9FADBC">Golf 7 · 2.0 TDI · Beispielwerte</div>
+      </div>
+      <button aria-label="Einstellungen" style="width: 44px; height: 44px; border-radius: 22px; border: 1px solid #26313D; background: #121922; color: #F3F6F9; display: flex; align-items: center; justify-content: center; padding: 0">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"></path><circle cx="16" cy="7" r="2"></circle><circle cx="8" cy="17" r="2"></circle></svg>
+      </button>
+    </header>
+
+    <section aria-label="Foto vom Auto" style="position: relative; height: 196px; border-radius: 24px; background: radial-gradient(ellipse at 50% 62%, #243445 0%, #111922 55%, #0D131A 100%); border: 1px solid #202B36; overflow: hidden">
+      <img src="/_blob/1436483fa27e012652d564078c55f657" alt="Weißer Golf 7 2.0 TDI auf einer Wiese" style="position: absolute; left: 4px; bottom: 6px; width: 344px; height: 168px; object-fit: contain">
+      <button aria-label="Foto ändern" style="position: absolute; left: 10px; top: 10px; width: 44px; height: 44px; padding: 0; border-radius: 22px; border: 1px solid #2C3947; background: #0A1016; color: #F3F6F9; display: flex; align-items: center; justify-content: center">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.5"></circle></svg>
+      </button>
+    </section>
+
+    <section aria-label="Kilometerstand und Reichweite" style="display: flex; flex-direction: column; gap: 14px; padding: 16px 18px; border-radius: 22px; background: #121922; border: 1px solid #202B36">
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <div style="font-size: 12px; line-height: 16px; color: #9FADBC; font-weight: 600">Kilometerstand</div>
+          <div style="font-size: 30px; line-height: 36px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums">128.450<span style="font-size: 13px; color: #9FADBC; font-weight: 600"> km</span></div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <div style="font-size: 12px; line-height: 16px; color: #9FADBC; font-weight: 600">Restreichweite ca.</div>
+          <div style="font-size: 30px; line-height: 36px; font-weight: 700; letter-spacing: -0.02em; color: #7CCBF5; font-variant-numeric: tabular-nums">560<span style="font-size: 13px; color: #9FADBC; font-weight: 600"> km</span></div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 7px">
+        <div style="height: 6px; border-radius: 3px; background: #26313D"><div style="width: 62%; height: 6px; border-radius: 3px; background: #7CCBF5"></div></div>
+        <div style="display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; color: #9FADBC"><span>Diesel · ca. 31 von 50 l</span><span>Stand 07:30</span></div>
+      </div>
+      <a href="Verbrauch.dc.html" style="display: flex; justify-content: space-between; align-items: center; min-height: 44px; margin-bottom: -8px; border-top: 1px solid #202B36; padding-top: 6px; color: #F3F6F9; text-decoration: none; font-size: 13px; font-weight: 600"><span>Ø Verbrauch <strong style="color: #7CCBF5">5,5 l/100 km</strong></span><span style="color: #7CCBF5">Details ›</span></a>
+    </section>
+
+    <section aria-label="Parkplatz" style="border-radius: 22px; background: #121922; border: 1px solid #202B36; overflow: hidden">
+      <svg width="354" height="128" viewBox="0 0 354 128" role="img" aria-label="Beispielkarte mit Standort des Autos" style="display: block; background: #172230">
+        <path d="M-10 94 L364 54" stroke="#314153" stroke-width="14" fill="none"></path>
+        <path d="M70 -10 L112 140 M250 -10 L228 140" stroke="#2A394A" stroke-width="9" fill="none"></path>
+        <path d="M-10 30 L170 18 L364 100" stroke="#253343" stroke-width="5" fill="none"></path>
+        <rect x="126" y="92" width="76" height="26" rx="5" fill="#1D2C3B"></rect><rect x="268" y="10" width="62" height="30" rx="5" fill="#1D2C3B"></rect>
+        <circle cx="177" cy="74" r="25" fill="#7CCBF5" opacity="0.2"></circle>
+        <circle cx="177" cy="74" r="15" fill="#7CCBF5"></circle>
+        <text x="177" y="80" text-anchor="middle" font-family="Manrope, system-ui, sans-serif" font-size="17" font-weight="800" fill="#071018">P</text>
+      </svg>
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px 12px 18px">
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <div style="font-size: 15px; line-height: 20px; font-weight: 700">Hier geparkt</div>
+          <div style="font-size: 12px; line-height: 16px; color: #9FADBC">Heute, 07:30 Uhr</div>
+        </div>
+        <button style="height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: #7CCBF5; color: #071018; font: 700 14px Manrope, system-ui, sans-serif">Zum Auto</button>
+      </div>
+    </section>
+  </div>
+
+  <nav aria-label="Hauptmenü" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 8px 8px 22px; background: #0E141B; border-top: 1px solid #202B36">
+<a href="Main.dc.html" aria-current="page" style="height: 52px; border: 0; background: transparent; text-decoration: none; color: #7CCBF5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 700 12px Manrope, system-ui, sans-serif"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"></path></svg>Start</a>
+<a href="Verbrauch.dc.html" style="height: 52px; border: 0; background: transparent; text-decoration: none; color: #9FADBC; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 600 12px Manrope, system-ui, sans-serif"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>Verbrauch</a>
+<button style="height: 52px; border: 0; background: transparent; text-decoration: none; color: #9FADBC; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 600 12px Manrope, system-ui, sans-serif"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.7 2.7-3-3z"></path></svg>Service</button>
+<button style="height: 52px; border: 0; background: transparent; text-decoration: none; color: #9FADBC; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 600 12px Manrope, system-ui, sans-serif"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 21V5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v16M3 21h13M5 10h9M14 8h3a2 2 0 0 1 2 2v7a1.5 1.5 0 0 0 3 0V9l-3-3"></path></svg>Tanken</button>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

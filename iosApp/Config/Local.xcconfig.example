@@ -1,0 +1,4 @@
+// Kopieren nach Local.xcconfig und eigene Werte eintragen.
+// Team-ID: Xcode → Settings → Accounts, oder developer.apple.com → Membership.
+PRODUCT_BUNDLE_IDENTIFIER = de.deinname.autoapp
+DEVELOPMENT_TEAM = ABCDE12345

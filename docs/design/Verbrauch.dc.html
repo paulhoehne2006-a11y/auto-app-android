@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Golf App – Verbrauch</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<style>
+body{margin:0}
+a{color:#7CCBF5}a:hover{color:#B5E2FA}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #090D12; color: #F3F6F9; font-family: Manrope, system-ui, sans-serif; overflow: hidden">
+<div style="display: flex; flex-direction: column; gap: 12px; padding: 40px 18px 0; flex-grow: 1">
+  <header style="display: flex; justify-content: space-between; align-items: center">
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <h1 style="margin: 0; font-size: 28px; line-height: 34px; font-weight: 800; letter-spacing: -0.02em">Verbrauch</h1>
+      <div style="font-size: 13px; line-height: 18px; color: #9FADBC">Diesel · Beispielwerte</div>
+    </div>
+    <button style="height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: #7CCBF5; color: #071018; font: 700 13px Manrope, system-ui, sans-serif">+ Tankung</button>
+  </header>
+  <div role="group" aria-label="Zeitraum" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 3px; border-radius: 22px; background: #121922"><button onClick="{{ p3.pick }}" aria-pressed="{{ p3.on }}" style="height: 44px; border: 0; border-radius: 18px; background: {{ p3.bg }}; color: {{ p3.fg }}; font: 700 13px Manrope, system-ui, sans-serif">3 Monate</button><button onClick="{{ p6.pick }}" aria-pressed="{{ p6.on }}" style="height: 44px; border: 0; border-radius: 18px; background: {{ p6.bg }}; color: {{ p6.fg }}; font: 700 13px Manrope, system-ui, sans-serif">6 Monate</button><button onClick="{{ p12.pick }}" aria-pressed="{{ p12.on }}" style="height: 44px; border: 0; border-radius: 18px; background: {{ p12.bg }}; color: {{ p12.fg }}; font: 700 13px Manrope, system-ui, sans-serif">12 Monate</button></div>
+  <section aria-label="Durchschnittsverbrauch" style="border-radius: 22px; background: #121922; border: 1px solid #202B36; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+    <div>
+      <div style="font-size: 40px; line-height: 46px; font-weight: 800; letter-spacing: -0.02em; color: #7CCBF5">{{ average }} <span style="font-size: 14px; color: #9FADBC; font-weight: 600">l/100 km im Schnitt</span></div>
+      <div style="font-size: 12px; line-height: 18px; color: #C3CED9">{{ trend }}</div>
+    </div>
+    <div style="display: flex; align-items: flex-end; gap: {{ gap }}; height: 160px">
+      <sc-for list="{{ bars }}" as="bar" hint-placeholder-count="6">
+        <div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 5px">
+          <sc-if value="{{ showValues }}" hint-placeholder-val="{{ true }}"><span style="font-size: 11px; line-height: 14px; color: #C3CED9">{{ bar.label }}</span></sc-if>
+          <div style="width: 100%; height: {{ bar.height }}; border-radius: 6px 6px 2px 2px; background: {{ bar.color }}"></div>
+          <span style="font-size: 11px; line-height: 14px; color: #9FADBC">{{ bar.month }}</span>
+        </div>
+      </sc-for>
+    </div>
+  </section>
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+    <div style="border-radius: 22px; background: #121922; border: 1px solid #202B36; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px"><div style="font-size: 11px; line-height: 15px; color: #9FADBC; font-weight: 600">Gefahren</div><div style="font-size: 20px; line-height: 26px; font-weight: 700; font-variant-numeric: tabular-nums">{{ distance }}</div><div style="font-size: 11px; line-height: 15px; color: #9FADBC">km</div></div>
+    <div style="border-radius: 22px; background: #121922; border: 1px solid #202B36; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px"><div style="font-size: 11px; line-height: 15px; color: #9FADBC; font-weight: 600">Spritkosten</div><div style="font-size: 20px; line-height: 26px; font-weight: 700; font-variant-numeric: tabular-nums">{{ cost }}</div><div style="font-size: 11px; line-height: 15px; color: #9FADBC">Euro</div></div>
+    <div style="border-radius: 22px; background: #121922; border: 1px solid #202B36; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px"><div style="font-size: 11px; line-height: 15px; color: #9FADBC; font-weight: 600">Pro 100 km</div><div style="font-size: 20px; line-height: 26px; font-weight: 700; font-variant-numeric: tabular-nums">{{ per100 }}</div><div style="font-size: 11px; line-height: 15px; color: #9FADBC">Euro</div></div>
+  </div>
+  <section aria-label="Kosten pro Monat" style="border-radius: 22px; background: #121922; border: 1px solid #202B36; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+    <div style="display: flex; justify-content: space-between; font-size: 13px; line-height: 18px"><strong>Kosten pro Monat</strong><span style="color: #9FADBC">{{ range }}</span></div>
+    <svg width="320" height="80" viewBox="0 0 320 80" role="img" aria-label="Liniendiagramm der monatlichen Spritkosten" style="display: block">
+      <path d="M0 78H320M0 40H320" stroke="#26313D" stroke-width="1" fill="none"></path>
+      <polyline points="{{ line }}" fill="none" stroke="#7CCBF5" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"></polyline>
+    </svg>
+  </section>
+</div>
+<nav aria-label="Hauptmenü" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 8px 8px 22px; background: #0E141B; border-top: 1px solid #202B36">
+<a href="Main.dc.html" style="height: 52px; border: 0; background: transparent; text-decoration: none; color: #9FADBC; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 600 12px Manrope, system-ui, sans-serif"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"></path></svg>Start</a>
+<a href="Verbrauch.dc.html" aria-current="page" style="height: 52px; border: 0; background: transparent; text-decoration: none; color: #7CCBF5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 700 12px Manrope, system-ui, sans-serif"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>Verbrauch</a>
+<button style="height: 52px; border: 0; background: transparent; text-decoration: none; color: #9FADBC; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 600 12px Manrope, system-ui, sans-serif"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.7 2.7-3-3z"></path></svg>Service</button>
+<button style="height: 52px; border: 0; background: transparent; text-decoration: none; color: #9FADBC; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 600 12px Manrope, system-ui, sans-serif"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 21V5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v16M3 21h13M5 10h9M14 8h3a2 2 0 0 1 2 2v7a1.5 1.5 0 0 0 3 0V9l-3-3"></path></svg>Tanken</button>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+state = { period: 6 };
+renderVals() {
+  const months = ['Dez','Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov'];
+  const use = [6.0,6.1,5.8,5.6,5.4,5.3,5.4,5.2,5.3,5.5,5.7,5.9];
+  const km = [980,1020,1100,950,1240,1180,1050,1320,1410,1150,1080,1100];
+  const price = 1.60;
+  const n = this.state.period;
+  const de = (v, d) => v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+  const u = use.slice(-n), k = km.slice(-n);
+  const costs = k.map((d, i) => d * u[i] / 100 * price);
+  const total = costs.reduce((s, v) => s + v, 0);
+  const dist = k.reduce((s, v) => s + v, 0);
+  let trend = 'Ein ganzes Jahr im Überblick';
+  if (n < 12) {
+    const diff = mean(u) - mean(use.slice(-2 * n, -n));
+    trend = de(Math.abs(diff), 1) + ' l ' + (diff < 0 ? 'weniger' : 'mehr') + ' als im Zeitraum davor';
+  }
+  const lo = Math.min(...costs), hi = Math.max(...costs);
+  const line = costs.map((c, i) => (4 + i * 312 / (n - 1)).toFixed(1) + ',' + (70 - (c - lo) / (hi - lo || 1) * 60).toFixed(1)).join(' ');
+  const button = (p) => ({ on: n === p, bg: n === p ? '#26394A' : 'transparent', fg: n === p ? '#F3F6F9' : '#9FADBC', pick: () => this.setState({ period: p }) });
+  return {
+    p3: button(3), p6: button(6), p12: button(12),
+    average: de(mean(u), 1), trend, showValues: n < 12, gap: n < 12 ? '12px' : '6px',
+    bars: u.map((v, i) => ({ month: months.slice(-n)[i], label: de(v, 1), height: Math.round(v / 6.5 * 118) + 'px', color: i === n - 1 ? '#7CCBF5' : '#355B74' })),
+    distance: de(dist, 0), cost: de(total, 0), per100: de(total / dist * 100, 2),
+    range: de(lo, 0) + ' bis ' + de(hi, 0) + ' €', line
+  };
+}
+}
+</script>
+</body>
+</html>
