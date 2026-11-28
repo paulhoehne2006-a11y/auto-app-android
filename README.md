@@ -21,9 +21,10 @@ Dazu kommen die Reiter aus dem Design:
 - **Start, Verbrauch, Service, Tanken:** Kilometerstand, Tank, Verbrauch (Voll-zu-Voll), Serviceheft, Erinnerungen und Parkplatz.
 - **Rechnungen:** Rechnungen scannen (iPhone: Dokumentenscanner), aus Fotos oder als PDF übernehmen. Sortiert nach Jahr und Kategorie, mit Suche und Jahressummen.
 - **ABE:** Anbauteile mit ABE, Gutachten oder Prüfzeichen, Auflagen, Abnahme und Eintragung, Einbau- und Kaufdaten und den Scans der Dokumente. Zeigt, welche Papiere ins Auto gehören.
-- **Einstellungen:** hell oder dunkel, Werte von Hand, Knopf „Nach Updates suchen“ (prüft die GitHub-Releases).
+- **Parkplatz:** Beim Trennen vom Adapter merkt sich das Handy den Standort, dazu ein Knopf „Auto hier geparkt“. Anzeige auf einer OpenStreetMap-Karte mit Route.
+- **Einstellungen:** hell oder dunkel, Werte von Hand, Konto & Abgleich zwischen Geräten, Knopf „Nach Updates suchen“ (prüft die GitHub-Releases).
 
-Alle Daten bleiben auf dem Gerät: `autoapp.json` und der Ordner `belege` im App-Datenordner.
+Die Daten liegen auf dem Gerät (`autoapp.json` und der Ordner `belege` im App-Datenordner) und mit Konto zusätzlich in deinem Supabase-Projekt.
 
 ## Projektaufbau
 
@@ -98,6 +99,21 @@ Tests:
 - **Windows:** den klassischen Bluetooth-Adapter zuerst in den Windows-Einstellungen koppeln (PIN meist `1234` oder `0000`). Er erscheint dann als COM-Port und wird bei der Suche in der App angezeigt.
 - **WLAN-Adapter:** meist Netzwerk „VLINK“, Adresse `192.168.0.10`, Port `35000`. Die Werte trägt man im Dialog „WLAN-Adapter“ ein.
 - **Demo-Modus:** alle Werte sind Beispielwerte und keine echten Daten aus dem Auto.
+
+## Konto & Sync (Supabase)
+
+Mit einem Konto haben alle Geräte denselben Stand, inklusive Rechnungen und ABE-Scans. Ohne Einrichtung läuft die App wie bisher nur lokal.
+
+1. Auf [supabase.com](https://supabase.com) kostenlos registrieren und ein Projekt anlegen (Region z. B. *Central EU (Frankfurt)*).
+2. Im Projekt: **SQL Editor** → Inhalt von `docs/supabase-setup.sql` einfügen → **Run**. Das legt die Tabelle `app_state` und den privaten Speicher `belege` an. Jedes Konto sieht nur seine eigenen Daten.
+3. **Project Settings → API**: *Project URL* und den *publishable* Key (früher *anon*) kopieren.
+4. `supabase.properties.example` nach `supabase.properties` kopieren und beides eintragen. Die Datei wird nicht eingecheckt.
+5. App neu bauen. In den Einstellungen unter **Konto & Abgleich** ein Konto erstellen und anmelden.
+
+Hinweise:
+- Supabase schickt beim Erstellen eine Bestätigungs-E-Mail. Den Link anklicken (auch wenn danach eine Fehlerseite kommt) und dann in der App anmelden. Alternativ unter *Authentication → Sign In / Providers → Email* „Confirm email“ ausschalten.
+- Kostenlose Projekte werden nach 7 Tagen ohne Nutzung pausiert; im Dashboard lassen sie sich wieder starten.
+- Abgleich: beim Start, nach Änderungen und per Knopf. Pro Eintrag gewinnt die neuere Änderung, Gelöschtes bleibt gelöscht. Hell/Dunkel bleibt pro Gerät.
 
 ## Neue Version veröffentlichen
 

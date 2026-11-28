@@ -21,6 +21,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import de.autoapp.obd.LocationResult
+import de.autoapp.obd.rememberLocationProvider
+import de.autoapp.obd.update.PlatformKind
+import de.autoapp.obd.update.platformKind
+import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -185,74 +199,114 @@ fun StartScreen(
         }
 
         // 6. Parkplatz
-        val parking = data.parking
-        val uriHandler = LocalUriHandler.current
-        AppCard(padding = PaddingValues(0.dp), spacing = 0.dp) {
-            val mapBg = c.mapBg
-            val road = c.mapRoad
-            val minor = c.mapRoadMinor
-            val block = c.mapBlock
-            Box(Modifier.fillMaxWidth().height(128.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.fillMaxSize()) {
-                    drawRect(mapBg)
-                    val w = size.width
-                    val h = size.height
-                    // Blöcke
-                    drawRoundRect(block, Offset(w * 0.06f, h * 0.12f), Size(w * 0.24f, h * 0.30f), CornerRadius(8.dp.toPx()))
-                    drawRoundRect(block, Offset(w * 0.68f, h * 0.60f), Size(w * 0.26f, h * 0.28f), CornerRadius(8.dp.toPx()))
-                    // Nebenstraßen
-                    val thin = 5.dp.toPx()
-                    drawLine(minor, Offset(w * 0.36f, 0f), Offset(w * 0.36f, h), thin, StrokeCap.Round)
-                    drawLine(minor, Offset(w * 0.78f, 0f), Offset(w * 0.78f, h * 0.5f), thin, StrokeCap.Round)
-                    drawLine(minor, Offset(0f, h * 0.18f), Offset(w * 0.36f, h * 0.18f), thin, StrokeCap.Round)
-                    // Hauptstraßen
-                    val thick = 10.dp.toPx()
-                    drawLine(road, Offset(0f, h * 0.55f), Offset(w, h * 0.45f), thick, StrokeCap.Round)
-                    drawLine(road, Offset(w * 0.55f, 0f), Offset(w * 0.5f, h), thick, StrokeCap.Round)
-                }
-                Box(Modifier.size(50.dp).clip(CircleShape).background(c.accent.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(30.dp).clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) {
-                        Text("P", color = c.onAccent, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-                    }
-                }
+        ParkingCard(parking = data.parking, store = store)
+
+        // 7. Hinweis auf Beispielwerte
+        if (data.isSample) SampleHint()
+    }
+}
+
+private fun ageText(t: LocalDateTime): String {
+    val tz = TimeZone.currentSystemDefault()
+    val min = (now().toInstant(tz).toEpochMilliseconds() - t.toInstant(tz).toEpochMilliseconds()) / 60_000
+    return when {
+        min < 1 -> "gerade eben"
+        min < 60 -> "vor $min Min."
+        min < 24 * 60 -> "vor ${min / 60} Std."
+        else -> "vor ${min / (24 * 60)} Tg."
+    }
+}
+
+@Composable
+private fun ParkingCard(parking: Parking?, store: AppStore) {
+    val c = colors()
+    val uriHandler = LocalUriHandler.current
+    val locationProvider = rememberLocationProvider()
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var fullscreen by remember { mutableStateOf(false) }
+    val lat = parking?.lat
+    val lon = parking?.lon
+    val hasCoords = lat != null && lon != null
+
+    AppCard(padding = PaddingValues(0.dp), spacing = 0.dp) {
+        if (hasCoords) {
+            OsmMap(
+                lat = lat!!, lon = lon!!,
+                modifier = Modifier.fillMaxWidth().height(160.dp).clickable(role = Role.Button) { fullscreen = true },
+            )
+        } else {
+            Box(Modifier.fillMaxWidth().height(80.dp).background(c.mapBg), contentAlignment = Alignment.Center) {
+                Text(
+                    if (parking == null) "Noch kein Parkplatz gespeichert" else "Für diesen Parkplatz gibt es keine Position",
+                    color = c.muted, fontSize = 12.sp,
+                )
             }
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        if (parking != null) {
-                            Text("Hier geparkt", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            val t = parking.time
-                            val line = if (t.date == today()) "Heute, ${t.hhmm()} Uhr" else "${t.date.de()}, ${t.hhmm()} Uhr"
-                            Text(line, color = c.muted, fontSize = 12.sp)
-                        } else {
-                            Text("Kein Parkplatz gespeichert", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            Text("GPS kommt im nächsten Schritt", color = c.muted, fontSize = 12.sp)
-                        }
-                    }
-                    if (parking != null) {
-                        val hasCoords = parking.lat != null && parking.lon != null
-                        PillButton(
-                            text = "Zum Auto",
-                            enabled = hasCoords,
-                            onClick = {
-                                if (hasCoords) uriHandler.openUri("https://maps.apple.com/?daddr=${parking.lat},${parking.lon}")
-                            },
-                        )
-                    } else {
-                        PillButton("Hier geparkt", onClick = { store.setParking(Parking(now(), note = "ohne GPS")) })
-                    }
-                }
+        }
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (parking != null) {
+                    val t = parking.time
+                    val day = if (t.date == today()) "Heute" else t.date.de()
+                    Text("Hier geparkt · ${ageText(t)}", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("$day, ${t.hhmm()} Uhr", color = c.muted, fontSize = 12.sp)
+                    if (parking.note.isNotBlank() && parking.note != "ohne GPS") {
+                        Text(parking.note, color = c.muted, fontSize = 12.sp)
+                    }
+                } else {
+                    Text("Kein Parkplatz gespeichert", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("Die App speichert den Standort, wenn du den Adapter trennst.", color = c.muted, fontSize = 12.sp)
+                }
+                if (busy) Text("Standort wird ermittelt …", color = c.accent, fontSize = 12.sp)
+                message?.let { Text(it, color = c.warn, fontSize = 12.sp) }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillButton(
+                    text = "Auto hier geparkt",
+                    icon = AppIcons.Pin,
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        busy = true
+                        message = null
+                        scope.launch {
+                            when (val r = locationProvider.current()) {
+                                is LocationResult.Ok -> store.setParking(Parking(now(), r.lat, r.lon, note = "Manuell gespeichert"))
+                                LocationResult.Denied -> message = "Standort nicht freigegeben – in den Einstellungen erlauben"
+                                is LocationResult.Unavailable -> message = r.message
+                            }
+                            busy = false
+                        }
+                    },
+                )
+                if (hasCoords) {
                     PillButton(
-                        text = "Neu setzen",
+                        text = "Route",
+                        icon = AppIcons.External,
                         primary = false,
-                        onClick = { store.setParking(Parking(now(), note = "ohne GPS")) },
+                        onClick = {
+                            val url = if (platformKind == PlatformKind.IOS) "https://maps.apple.com/?daddr=$lat,$lon"
+                            else "https://www.google.com/maps/dir/?api=1&destination=$lat,$lon"
+                            uriHandler.openUri(url)
+                        },
                     )
                 }
             }
         }
+    }
 
-        // 7. Hinweis auf Beispielwerte
-        if (data.isSample) SampleHint()
+    if (fullscreen && hasCoords) {
+        Dialog(onDismissRequest = { fullscreen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(Modifier.fillMaxSize().background(c.bg)) {
+                OsmMap(lat = lat!!, lon = lon!!, modifier = Modifier.fillMaxSize(), zoom = 17, interactive = true)
+                Box(
+                    Modifier.align(Alignment.TopStart).padding(12.dp).size(40.dp).clip(CircleShape)
+                        .background(c.card).border(1.dp, c.border, CircleShape)
+                        .clickable(role = Role.Button) { fullscreen = false },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(AppIcons.Close, contentDescription = "Schließen", tint = c.text, modifier = Modifier.size(20.dp)) }
+            }
+        }
     }
 }

@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -12,6 +13,32 @@ plugins {
 val withAndroid = rootProject.findProject(":androidApp") != null
 if (withAndroid) apply(from = "android.gradle.kts")
 
+// Konto & Sync: Supabase-Zugang aus supabase.properties (nicht im Repo, Vorlage: supabase.properties.example).
+// Fehlt die Datei, baut die App trotzdem – der Konto-Bereich zeigt dann „nicht eingerichtet“.
+val syncConfigDir = layout.buildDirectory.dir("generated/syncConfig/kotlin")
+val supabaseProps = Properties().apply {
+    rootProject.file("supabase.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+val generateSyncConfig by tasks.registering {
+    val url = supabaseProps.getProperty("supabase.url", "").trim()
+    val key = supabaseProps.getProperty("supabase.key", "").trim()
+    inputs.property("url", url)
+    inputs.property("key", key)
+    outputs.dir(syncConfigDir)
+    doLast {
+        val f = syncConfigDir.get().file("de/autoapp/obd/sync/SyncConfig.kt").asFile
+        f.parentFile.mkdirs()
+        f.writeText(
+            "package de.autoapp.obd.sync\n\n" +
+                "/** Erzeugt aus supabase.properties – nicht von Hand ändern. */\n" +
+                "internal object SyncConfig {\n" +
+                "    const val URL = \"$url\"\n" +
+                "    const val KEY = \"$key\"\n" +
+                "}\n"
+        )
+    }
+}
+
 kotlin {
     jvm("desktop")
 
@@ -24,6 +51,7 @@ kotlin {
 
     sourceSets {
         all { languageSettings.optIn("kotlin.time.ExperimentalTime") }
+        commonMain.get().kotlin.srcDir(generateSyncConfig)
         commonMain.dependencies {
             implementation(compose.runtime)
             implementation(compose.foundation)

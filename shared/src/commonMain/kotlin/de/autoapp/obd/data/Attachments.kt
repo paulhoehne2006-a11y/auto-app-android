@@ -20,6 +20,9 @@ interface AttachmentStore {
     /** Legt die Datei ab und gibt den Verweis zurück. */
     fun save(file: PickedFile): Attachment
     fun read(attachment: Attachment): ByteArray?
+    fun exists(attachment: Attachment): Boolean
+    /** Datei unter festem Namen ablegen (beim Abgleich von einem anderen Gerät geholt). */
+    fun saveAs(fileName: String, bytes: ByteArray)
     fun delete(attachment: Attachment)
     /** Voller Pfad (für „Öffnen mit …“), null wenn die Datei nur im Speicher liegt. */
     fun pathOf(attachment: Attachment): String?
@@ -51,6 +54,13 @@ class FileAttachmentStore(val directory: String) : AttachmentStore {
         return runCatching { SystemFileSystem.source(p).buffered().use { it.readByteArray() } }.getOrNull()
     }
 
+    override fun exists(attachment: Attachment): Boolean = SystemFileSystem.exists(Path(dir, attachment.file))
+
+    override fun saveAs(fileName: String, bytes: ByteArray) {
+        SystemFileSystem.createDirectories(dir)
+        SystemFileSystem.sink(Path(dir, fileName)).buffered().use { it.write(bytes) }
+    }
+
     override fun delete(attachment: Attachment) {
         runCatching { SystemFileSystem.delete(Path(dir, attachment.file), mustExist = false) }
     }
@@ -70,6 +80,8 @@ class MemoryAttachmentStore : AttachmentStore {
     }
 
     override fun read(attachment: Attachment): ByteArray? = files[attachment.file]
+    override fun exists(attachment: Attachment): Boolean = attachment.file in files
+    override fun saveAs(fileName: String, bytes: ByteArray) { files[fileName] = bytes }
     override fun delete(attachment: Attachment) { files.remove(attachment.file) }
     override fun pathOf(attachment: Attachment): String? = null
 }

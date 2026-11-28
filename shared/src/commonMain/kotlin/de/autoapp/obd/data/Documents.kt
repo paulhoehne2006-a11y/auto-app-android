@@ -49,6 +49,7 @@ data class Invoice(
     val note: String = "",
     /** Seiten in Scan-Reihenfolge. */
     val files: List<Attachment> = emptyList(),
+    val updatedAt: Long = 0,
 )
 
 /** Art der Genehmigung eines Anbauteils. */
@@ -123,6 +124,7 @@ data class Part(
     val note: String = "",
     /** Scans: ABE, Gutachten, Abnahmebescheinigung, Fotos vom Teil. */
     val files: List<Attachment> = emptyList(),
+    val updatedAt: Long = 0,
 ) {
     val needsInspection: Boolean get() = inspectionRequired || approval.alwaysNeedsInspection
 }

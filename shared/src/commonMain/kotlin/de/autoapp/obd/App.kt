@@ -37,6 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.autoapp.obd.data.AppStore
+import de.autoapp.obd.data.Parking
+import de.autoapp.obd.data.now
 import de.autoapp.obd.ui.AdapterScreen
 import de.autoapp.obd.ui.AppIcons
 import de.autoapp.obd.ui.AbeScreen
@@ -73,6 +75,23 @@ fun App() {
     var openInvoiceId by remember { mutableStateOf<Long?>(null) }
 
     LaunchedEffect(data.darkMode) { applySystemBarStyle(data.darkMode) }
+
+    // Parkplatz automatisch merken, wenn eine echte Adapter-Verbindung endet (nicht im Demo-Modus)
+    val locationProvider = rememberLocationProvider()
+    LaunchedEffect(obd, store) {
+        var wasReal = false
+        obd.state.collect { st ->
+            if (st.conn == ConnState.CONNECTED) {
+                wasReal = !st.adapterLabel.startsWith("Demo")
+            } else if (st.conn != ConnState.CONNECTING && wasReal) {
+                wasReal = false
+                val r = locationProvider.current()
+                if (r is LocationResult.Ok) {
+                    store.setParking(Parking(now(), r.lat, r.lon, note = "Automatisch beim Trennen vom Adapter"))
+                }
+            }
+        }
+    }
 
     AppTheme(dark = data.darkMode) {
         val c = colors()

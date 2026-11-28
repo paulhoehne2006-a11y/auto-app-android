@@ -13,3 +13,5 @@ iosApp/Config/Local.xcconfig
 *.xcuserstate
 project.xcworkspace/
 .claude/
+# Supabase-Zugang (Konto & Sync)
+supabase.properties

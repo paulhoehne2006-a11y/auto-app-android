@@ -73,6 +73,8 @@ fun SettingsScreen(data: AppData, store: AppStore, onBack: () -> Unit, onOpenAda
             }
         }
 
+        AccountCard(store.sync)
+
         UpdateCard()
 
         storageProblem?.let { Text(it, color = c.bad, fontSize = 13.sp, lineHeight = 18.sp) }

@@ -30,6 +30,8 @@ data class Refuel(
     val liters: Double,
     val pricePerLiter: Double,
     val fullTank: Boolean = true,
+    /** Zeitpunkt der letzten Änderung (ms) – entscheidet beim Abgleich zwischen Geräten. */
+    val updatedAt: Long = 0,
 ) {
     val total: Double get() = liters * pricePerLiter
 }
@@ -43,6 +45,7 @@ data class ServiceEntry(
     val odometerKm: Int? = null,
     val cost: Double? = null,
     val note: String = "",
+    val updatedAt: Long = 0,
 )
 
 /** Erinnerung (HU, Reifen, Versicherung …). */
@@ -52,6 +55,7 @@ data class Reminder(
     val title: String,
     val due: LocalDate,
     val note: String = "",
+    val updatedAt: Long = 0,
 )
 
 @Serializable
@@ -90,6 +94,10 @@ data class AppData(
     val invoices: List<Invoice> = emptyList(),
     /** Anbauteile mit ABE / Gutachten (Reiter „ABE“). */
     val parts: List<Part> = emptyList(),
+    /** Gelöschte Einträge für den Abgleich, z. B. "invoice:123" oder "file:1764-a3f9c1.jpg". */
+    val deleted: List<String> = emptyList(),
+    /** Letzte Änderung an Profil, Kilometerstand und Tankerkönig-Schlüssel (ms). */
+    val settingsUpdatedAt: Long = 0,
 )
 
 fun today(): LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault())
@@ -134,6 +142,14 @@ class AppStore(
         }
     }
 
+    /** Konto und Abgleich zwischen Geräten (nur mit Datenordner und eingerichtetem Supabase). */
+    val sync: de.autoapp.obd.sync.SyncManager = de.autoapp.obd.sync.SyncManager(
+        store = this,
+        api = if (storage != null) de.autoapp.obd.sync.SupabaseApi.fromConfig() else null,
+        accountDir = storage?.directory,
+        scope = scope,
+    )
+
     private fun loadOrSample(): AppData = when (val r = storage?.load()) {
         null, LoadResult.Missing -> SampleData.create()
         is LoadResult.Ok -> r.data
@@ -154,47 +170,52 @@ class AppStore(
         }
     }
 
-    private var nextId = _data.value.let { d ->
-        d.refuels.map { it.id } + d.services.map { it.id } + d.reminders.map { it.id } + d.invoices.map { it.id } + d.parts.map { it.id }
-    }.maxOrNull()?.plus(1) ?: 1L
+    /** Zufällige IDs, damit zwei Geräte beim Abgleich nie dieselbe ID vergeben. */
+    private fun id(): Long = newId()
 
-    private fun id() = nextId++
+    private fun stamp(): Long = Clock.System.now().toEpochMilliseconds()
+
+    private fun AppData.tomb(keys: List<String>): AppData = if (keys.isEmpty()) this else copy(deleted = (deleted + keys).distinct())
+
+    /** Für den Abgleich: Daten ändern, ohne Zeitstempel zu setzen. */
+    fun applySync(transform: (AppData) -> AppData) = _data.update(transform)
 
     fun setDarkMode(dark: Boolean) = _data.update { it.copy(darkMode = dark) }
 
-    fun setOdometer(km: Int) = _data.update { it.copy(odometerKm = km) }
+    fun setOdometer(km: Int) = _data.update { it.copy(odometerKm = km, settingsUpdatedAt = stamp()) }
 
     fun setFuelLiters(liters: Double) =
         _data.update { it.copy(fuelLiters = liters.coerceIn(0.0, it.profile.tankCapacityL), fuelUpdated = now()) }
 
-    fun setProfile(profile: CarProfile) = _data.update { it.copy(profile = profile) }
+    fun setProfile(profile: CarProfile) = _data.update { it.copy(profile = profile, settingsUpdatedAt = stamp()) }
 
     fun addRefuel(date: LocalDate, odometerKm: Int, liters: Double, pricePerLiter: Double, fullTank: Boolean) =
         _data.update { d ->
-            val r = Refuel(id(), date, odometerKm, liters, pricePerLiter, fullTank)
+            val r = Refuel(id(), date, odometerKm, liters, pricePerLiter, fullTank, updatedAt = stamp())
             d.copy(
                 refuels = (d.refuels + r).sortedBy { it.odometerKm },
                 odometerKm = maxOf(d.odometerKm ?: 0, odometerKm),
+                settingsUpdatedAt = if (odometerKm > (d.odometerKm ?: 0)) stamp() else d.settingsUpdatedAt,
                 fuelLiters = if (fullTank) d.profile.tankCapacityL else d.fuelLiters,
                 fuelUpdated = if (fullTank) now() else d.fuelUpdated,
             )
         }
 
-    fun removeRefuel(id: Long) = _data.update { d -> d.copy(refuels = d.refuels.filterNot { it.id == id }) }
+    fun removeRefuel(id: Long) = _data.update { d -> d.copy(refuels = d.refuels.filterNot { it.id == id }).tomb(listOf("refuel:$id")) }
 
     fun addService(title: String, date: LocalDate, odometerKm: Int?, cost: Double?, note: String) =
-        _data.update { d -> d.copy(services = (d.services + ServiceEntry(id(), title, date, odometerKm, cost, note)).sortedByDescending { it.date }) }
+        _data.update { d -> d.copy(services = (d.services + ServiceEntry(id(), title, date, odometerKm, cost, note, updatedAt = stamp())).sortedByDescending { it.date }) }
 
-    fun removeService(id: Long) = _data.update { d -> d.copy(services = d.services.filterNot { it.id == id }) }
+    fun removeService(id: Long) = _data.update { d -> d.copy(services = d.services.filterNot { it.id == id }).tomb(listOf("service:$id")) }
 
     fun addReminder(title: String, due: LocalDate, note: String) =
-        _data.update { d -> d.copy(reminders = (d.reminders + Reminder(id(), title, due, note)).sortedBy { it.due }) }
+        _data.update { d -> d.copy(reminders = (d.reminders + Reminder(id(), title, due, note, updatedAt = stamp())).sortedBy { it.due }) }
 
-    fun removeReminder(id: Long) = _data.update { d -> d.copy(reminders = d.reminders.filterNot { it.id == id }) }
+    fun removeReminder(id: Long) = _data.update { d -> d.copy(reminders = d.reminders.filterNot { it.id == id }).tomb(listOf("reminder:$id")) }
 
     fun setParking(parking: Parking?) = _data.update { it.copy(parking = parking) }
 
-    fun setTankerkoenigKey(key: String) = _data.update { it.copy(tankerkoenigKey = key.trim()) }
+    fun setTankerkoenigKey(key: String) = _data.update { it.copy(tankerkoenigKey = key.trim(), settingsUpdatedAt = stamp()) }
 
     /**
      * Speichert eine neue (id = 0) oder geänderte Rechnung.
@@ -205,20 +226,27 @@ class AppStore(
         val saved = invoice.copy(
             id = old?.id ?: id(),
             files = invoice.files + newFiles.map { attachments.save(it) },
+            updatedAt = stamp(),
         )
-        old?.files?.filterNot { f -> saved.files.any { it.file == f.file } }?.forEach { attachments.delete(it) }
-        _data.update { d -> d.copy(invoices = (d.invoices.filterNot { it.id == saved.id } + saved).sortedWith(Invoices.order)) }
+        val gone = old?.files?.filterNot { f -> saved.files.any { it.file == f.file } }.orEmpty()
+        gone.forEach { attachments.delete(it) }
+        _data.update { d ->
+            d.copy(invoices = (d.invoices.filterNot { it.id == saved.id } + saved).sortedWith(Invoices.order))
+                .tomb(gone.map { "file:${it.file}" })
+        }
         return saved
     }
 
     /** Löscht die Rechnung samt Dateien und löst Verknüpfungen bei Anbauteilen. */
     fun removeInvoice(id: Long) {
-        _data.value.invoices.find { it.id == id }?.files?.forEach { attachments.delete(it) }
+        val files = _data.value.invoices.find { it.id == id }?.files.orEmpty()
+        files.forEach { attachments.delete(it) }
+        val t = stamp()
         _data.update { d ->
             d.copy(
                 invoices = d.invoices.filterNot { it.id == id },
-                parts = d.parts.map { if (it.invoiceId == id) it.copy(invoiceId = null) else it },
-            )
+                parts = d.parts.map { if (it.invoiceId == id) it.copy(invoiceId = null, updatedAt = t) else it },
+            ).tomb(listOf("invoice:$id") + files.map { "file:${it.file}" })
         }
     }
 
@@ -228,23 +256,53 @@ class AppStore(
         val saved = part.copy(
             id = old?.id ?: id(),
             files = part.files + newFiles.map { attachments.save(it) },
+            updatedAt = stamp(),
         )
-        old?.files?.filterNot { f -> saved.files.any { it.file == f.file } }?.forEach { attachments.delete(it) }
-        _data.update { d -> d.copy(parts = (d.parts.filterNot { it.id == saved.id } + saved).sortedWith(Parts.order)) }
+        val gone = old?.files?.filterNot { f -> saved.files.any { it.file == f.file } }.orEmpty()
+        gone.forEach { attachments.delete(it) }
+        _data.update { d ->
+            d.copy(parts = (d.parts.filterNot { it.id == saved.id } + saved).sortedWith(Parts.order))
+                .tomb(gone.map { "file:${it.file}" })
+        }
         return saved
     }
 
     /** Löscht das Anbauteil samt Dateien (die verknüpfte Rechnung bleibt). */
     fun removePart(id: Long) {
-        _data.value.parts.find { it.id == id }?.files?.forEach { attachments.delete(it) }
-        _data.update { d -> d.copy(parts = d.parts.filterNot { it.id == id }) }
+        val files = _data.value.parts.find { it.id == id }?.files.orEmpty()
+        files.forEach { attachments.delete(it) }
+        _data.update { d ->
+            d.copy(parts = d.parts.filterNot { it.id == id }).tomb(listOf("part:$id") + files.map { "file:${it.file}" })
+        }
     }
 
     /** Entfernt alle Beispielwerte, behält Einstellungen sowie eigene Rechnungen und Anbauteile. */
     fun clearSampleData() = _data.update {
         AppData(
             profile = it.profile, darkMode = it.darkMode, tankerkoenigKey = it.tankerkoenigKey, isSample = false,
-            invoices = it.invoices, parts = it.parts,
+            invoices = it.invoices, parts = it.parts, deleted = it.deleted, settingsUpdatedAt = it.settingsUpdatedAt,
+        )
+    }
+
+    /**
+     * Vor dem ersten Abgleich: alte, fortlaufende IDs (1, 2, 3 …) durch zufällige ersetzen,
+     * damit sie nicht mit Einträgen eines anderen Geräts zusammenfallen.
+     */
+    fun rekeyLegacyIds() = _data.update { d ->
+        fun fresh(old: Long) = if (old in 1 until LEGACY_ID_LIMIT) newId() else old
+        val invoiceMap = d.invoices.associate { it.id to fresh(it.id) }
+        d.copy(
+            refuels = d.refuels.map { it.copy(id = fresh(it.id)) },
+            services = d.services.map { it.copy(id = fresh(it.id)) },
+            reminders = d.reminders.map { it.copy(id = fresh(it.id)) },
+            invoices = d.invoices.map { it.copy(id = invoiceMap.getValue(it.id)) },
+            parts = d.parts.map { p -> p.copy(id = fresh(p.id), invoiceId = p.invoiceId?.let { invoiceMap[it] ?: it }) },
         )
     }
 }
+
+/** IDs darunter stammen aus der Zeit vor dem Abgleich (fortlaufend vergeben). */
+const val LEGACY_ID_LIMIT = 1_000_000_000L
+
+/** Zufällige ID zwischen 10^9 und 2^53 (bleibt in JSON und JavaScript exakt). */
+fun newId(): Long = kotlin.random.Random.nextLong(LEGACY_ID_LIMIT, 1L shl 53)
