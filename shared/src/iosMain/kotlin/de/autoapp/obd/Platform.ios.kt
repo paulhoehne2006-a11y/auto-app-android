@@ -8,7 +8,10 @@ actual val platformHint: String =
         "Im Simulator gibt es kein Bluetooth – dort den Demo-Modus nutzen."
 
 @Suppress("FunctionName", "unused")
-fun MainViewController(): UIViewController = ComposeUIViewController { App() }
+fun MainViewController(): UIViewController {
+    trace("MainViewController")
+    return ComposeUIViewController { App() }
+}
 
 @Suppress("DEPRECATION")
 actual fun applySystemBarStyle(dark: Boolean) {

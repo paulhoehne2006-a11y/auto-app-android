@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -64,9 +65,10 @@ private enum class Overlay { SETTINGS, ADAPTER }
 
 @Composable
 fun App() {
+    remember { trace("App: Komposition beginnt") }
     val scope = rememberCoroutineScope()
-    val obd = remember { ObdController(scope) }
-    val store = remember { AppStore() }
+    val obd = remember { ObdController(scope).also { trace("ObdController ok") } }
+    val store = remember { AppStore().also { trace("AppStore ok (Sync eingerichtet: ${it.sync.state.value.configured})") } }
     val data by store.data.collectAsState()
     val obdState by obd.state.collectAsState()
     var tab by remember { mutableStateOf(Tab.START) }
@@ -77,7 +79,7 @@ fun App() {
     LaunchedEffect(data.darkMode) { applySystemBarStyle(data.darkMode) }
 
     // Parkplatz automatisch merken, wenn eine echte Adapter-Verbindung endet (nicht im Demo-Modus)
-    val locationProvider = rememberLocationProvider()
+    val locationProvider = rememberLocationProvider().also { remember { trace("Ortung ok") } }
     LaunchedEffect(obd, store) {
         var wasReal = false
         obd.state.collect { st ->
@@ -95,7 +97,11 @@ fun App() {
 
     AppTheme(dark = data.darkMode) {
         val c = colors()
-        Column(Modifier.fillMaxSize().background(c.bg)) {
+        var firstFrame by remember { mutableStateOf(false) }
+        Column(Modifier.fillMaxSize().background(c.bg).drawWithContent {
+            drawContent()
+            if (!firstFrame) { firstFrame = true; trace("Erstes Bild gezeichnet") }
+        }) {
             Box(
                 Modifier.weight(1f).fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))

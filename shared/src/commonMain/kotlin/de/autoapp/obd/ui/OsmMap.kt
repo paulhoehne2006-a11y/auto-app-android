@@ -84,7 +84,8 @@ private suspend fun loadTile(k: TileKey): ImageBitmap? = withContext(Dispatchers
             if (r.status.value !in 200..299) error("HTTP ${r.status.value}")
             r.readRawBytes().decodeToImageBitmap()
         }
-    }.getOrNull()?.also { TileCache.put(k, it) }
+    }.onFailure { de.autoapp.obd.trace("Kachel ${k.z}/${k.x}/${k.y} fehlgeschlagen: $it") }
+        .getOrNull()?.also { TileCache.put(k, it); de.autoapp.obd.trace("Kachel ${k.z}/${k.x}/${k.y} geladen") }
 }
 
 private fun worldX(lon: Double) = (lon + 180.0) / 360.0
