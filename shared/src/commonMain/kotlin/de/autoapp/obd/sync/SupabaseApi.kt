@@ -139,12 +139,14 @@ class SupabaseApi(baseUrl: String, private val apiKey: String) {
     }
 
     private suspend fun check(r: HttpResponse, what: String): HttpResponse {
-        if (r.status.value == 401) throw SyncException("Anmeldung abgelaufen. Bitte neu anmelden.")
-        if (r.status.value !in 200..299) {
-            val hint = if (r.status.value == 404 && what == "Stand") " Ist docs/supabase-setup.sql ausgeführt?" else ""
-            throw SyncException("$what: Server antwortet mit ${r.status.value}.$hint")
+        if (r.status.value in 200..299) return r
+        val body = r.bodyAsText()
+        if (body.contains("42501") || body.contains("permission denied", ignoreCase = true)) {
+            throw SyncException("$what: keine Berechtigung auf dem Server. Bitte docs/supabase-setup.sql (neueste Fassung) in Supabase ausführen.")
         }
-        return r
+        if (r.status.value == 401 || body.contains("JWT", ignoreCase = true)) throw SyncException("Anmeldung abgelaufen. Bitte neu anmelden.")
+        val hint = if (r.status.value == 404 && what == "Stand") " Ist docs/supabase-setup.sql ausgeführt?" else ""
+        throw SyncException("$what: Server antwortet mit ${r.status.value}.$hint")
     }
 
     // ---------- Daten ----------

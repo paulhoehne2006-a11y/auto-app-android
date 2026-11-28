@@ -10,6 +10,11 @@ create table if not exists public.app_state (
 
 alter table public.app_state enable row level security;
 
+-- Neuere Supabase-Projekte geben neue Tabellen nicht automatisch frei:
+-- nur angemeldete Nutzer dürfen (und sehen dank der Regeln unten nur ihre eigene Zeile).
+grant select, insert, update on public.app_state to authenticated;
+revoke all on public.app_state from anon;
+
 drop policy if exists "Eigenen Stand lesen" on public.app_state;
 drop policy if exists "Eigenen Stand anlegen" on public.app_state;
 drop policy if exists "Eigenen Stand ändern" on public.app_state;
