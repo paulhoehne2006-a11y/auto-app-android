@@ -38,7 +38,22 @@ class Elm327(private val transport: ObdTransport, private val scope: CoroutineSc
     }
 
     /** Sendet einen Befehl und liefert die Antwort ohne Echo und Prompt. */
-    suspend fun send(command: String, timeoutMs: Long = 3000): String = mutex.withLock {
+    suspend fun send(command: String, timeoutMs: Long = 3000): String = mutex.withLock { sendLocked(command, timeoutMs) }
+
+    /**
+     * Mehrere Befehle am Stück, ohne dass Live-Abfragen dazwischenfunken
+     * (wichtig, wenn ATSH die Adresse umstellt). [finally] läuft immer, z. B. um die Adresse zurückzusetzen.
+     */
+    suspend fun sendAll(commands: List<String>, finally: List<String> = emptyList(), timeoutMs: Long = 5000): List<String> =
+        mutex.withLock {
+            try {
+                commands.map { sendLocked(it, timeoutMs) }
+            } finally {
+                finally.forEach { runCatching { sendLocked(it, timeoutMs) } }
+            }
+        }
+
+    private suspend fun sendLocked(command: String, timeoutMs: Long): String {
         val cmd = command.trim().uppercase()
         ReadOnlyGuard.check(cmd)
         while (chars.tryReceive().isSuccess) { /* Reste verwerfen */ }
@@ -60,7 +75,7 @@ class Elm327(private val transport: ObdTransport, private val scope: CoroutineSc
             .joinToString("\n")
         log("← ${text.ifEmpty { "(leer)" }}${if (done == null) "  [Timeout]" else ""}")
         if (done == null && text.isEmpty()) throw ObdException("Keine Antwort auf $cmd")
-        text
+        return text
     }
 
     /** Standard-Initialisierung. Liefert Adapter-Version und Protokoll. */

@@ -1,0 +1,83 @@
+# Baut bei jedem Tag „v…“ die Installationsdateien und hängt sie ans GitHub-Release.
+# Android: .apk, Windows: .msi, Mac: .dmg. iPhone bleibt beim Skript (Apple erlaubt nichts anderes).
+#
+# Optional unter Settings → Secrets and variables → Actions:
+#   SUPABASE_URL, SUPABASE_KEY (nur der publishable Key!) – sonst bauen die Dateien ohne Konto & Abgleich.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Bestehender Tag, z. B. v1.2.0"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release anlegen, falls es noch keins gibt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release view "$TAG" || gh release create "$TAG" --verify-tag --title "Auto App ${TAG#v}" --generate-notes
+
+  build:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            task: ":androidApp:assembleDebug"
+            files: "androidApp/build/outputs/apk/debug/*.apk"
+            name: "AutoApp-android.apk"
+          - os: windows-latest
+            task: ":shared:packageMsi"
+            files: "shared/build/compose/binaries/main/msi/*.msi"
+            name: "AutoApp-windows.msi"
+          - os: macos-latest
+            task: ":shared:packageDmg"
+            files: "shared/build/compose/binaries/main/dmg/*.dmg"
+            name: "AutoApp-mac.dmg"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Supabase-Zugang eintragen (falls hinterlegt)
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_KEY" ]; then
+            printf 'supabase.url=%s\nsupabase.key=%s\n' "$SUPABASE_URL" "$SUPABASE_KEY" > supabase.properties
+          fi
+      - name: Testen
+        if: matrix.os == 'ubuntu-latest'
+        run: ./gradlew :shared:desktopTest
+      - name: Bauen
+        shell: bash
+        run: ./gradlew ${{ matrix.task }}
+      - name: Ans Release hängen
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          f=$(ls ${{ matrix.files }} | head -n 1)
+          cp "$f" "${{ matrix.name }}"
+          gh release upload "$TAG" "${{ matrix.name }}" --clobber

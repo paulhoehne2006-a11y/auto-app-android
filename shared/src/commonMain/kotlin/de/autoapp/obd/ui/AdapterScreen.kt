@@ -7,6 +7,7 @@ import de.autoapp.obd.ObdController
 import de.autoapp.obd.ObdPids
 import de.autoapp.obd.ObdUiState
 import de.autoapp.obd.RememberedAdapter
+import de.autoapp.obd.VwTests
 import de.autoapp.obd.platformHint
 import androidx.compose.foundation.layout.imePadding
 
@@ -251,6 +252,7 @@ private fun DiagnosisCard(state: ObdUiState, c: ObdController) {
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun ConsoleCard(state: ObdUiState, c: ObdController) {
     val C = colors()
     var cmd by remember { mutableStateOf("") }
@@ -269,6 +271,12 @@ private fun ConsoleCard(state: ObdUiState, c: ObdController) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(cmd, { cmd = it.uppercase() }, label = { Text("z. B. 22295A nach ATSH7E0") }, singleLine = true, modifier = Modifier.weight(1f))
                 Button(onClick = { if (cmd.isNotBlank()) c.sendRaw(cmd) }, colors = ButtonDefaults.buttonColors()) { Text("Senden") }
+            }
+            Text("VW-Werte testen (nur lesen, Zündung an):", color = C.muted, fontSize = 12.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                VwTests.all.forEach { t ->
+                    OutlinedButton(onClick = { c.runVwTest(t) }) { Text(t.label, color = C.text, fontSize = 12.sp) }
+                }
             }
         }
         Column(

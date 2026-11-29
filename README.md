@@ -29,7 +29,7 @@ Dazu kommen Tankbuch, Serviceheft, Rechnungen, ABE-Papiere, Parkplatz und ein Ab
 - Adapter suchen und verbinden: Bluetooth LE (iPhone, Android), COM-Port (Windows, Mac), WLAN (alle), Demo-Modus
 - Live-Werte (Mode 01), nur die, die das Auto unterstützt; Batteriespannung (`ATRV`)
 - Fehlercodes (Mode 03) und Motorkontrollleuchte, Fahrgestellnummer (`0902`)
-- Konsole für eigene Lese-Befehle, z. B. `ATSH7E0` und danach `22295A`
+- Konsole für eigene Lese-Befehle, z. B. `ATSH7E0` und danach `22295A`, plus Testknöpfe für VW-Werte
 - **Adapter dauerhaft im Auto:** verbindet sich von selbst, sobald das Auto an ist (iPhone auch im Hintergrund), übernimmt
   Batterie, Tank, Kühlwasser, Fehlercodes und – falls das Auto ihn meldet – den Kilometerstand. Beim Abstellen merkt
   sich die App den Parkplatz. Details: [Adapter dauerhaft im Auto](#adapter-dauerhaft-im-auto)
@@ -189,11 +189,11 @@ neuere Änderung, Gelöschtes bleibt gelöscht. Hell/Dunkel und der gemerkte Ada
    - `androidApp/build.gradle.kts` → `versionName`, `versionCode` (+1)
    - `iosApp/iosApp.xcodeproj/project.pbxproj` → `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` (+1)
 2. Testen (`./gradlew :shared:desktopTest`), committen, pushen.
-3. Release anlegen (GitHub CLI):
-   ```bash
-   gh release create vX.Y.Z --target main --title "Auto App X.Y.Z" --notes-file notizen.md
-   ```
-   Für Android/Windows/Mac die Dateien anhängen (`.apk`, `.msi`, `.dmg`), dann bietet der Update-Knopf sie zum Download an.
+3. Tag pushen: `git tag vX.Y.Z && git push origin vX.Y.Z`. Der Workflow `.github/workflows/release.yml` legt das
+   Release an (falls es fehlt), testet und hängt `AutoApp-android.apk`, `AutoApp-windows.msi` und `AutoApp-mac.dmg` an.
+   Danach bietet der Update-Knopf sie zum Download an. Für Konto & Abgleich in den Dateien unter
+   *Settings → Secrets → Actions* `SUPABASE_URL` und `SUPABASE_KEY` (publishable) hinterlegen.
+   Die APK ist mit einem Debug-Schlüssel signiert; eine selbst gebaute Version vorher deinstallieren.
 4. iPhone: `scripts/iphone-install.sh`.
 
 ---
@@ -254,11 +254,12 @@ Plattform-Code: `mobileMain/BleTransport.kt` (Bluetooth LE für iOS und Android)
 ## Nächste Schritte
 
 1. **Carly-Adapter zum Laufen bringen** (Konsole kopieren und auswerten).
-2. **VW-spezifische Werte über die Konsole testen** (laut `CLAUDE_4.md`, ob das Auto sie liefert, ist unsicher):
+2. **VW-spezifische Werte testen:** Knöpfe in der Konsole („VW-Werte testen“) stellen die Adresse ein, fragen ab,
+   setzen zurück und zeigen ✓/✗ mit Grund. Ergebnisse am Golf noch offen. Die Befehle von Hand:
    - Kilometerstand: `ATSH7E0`, dann `22295A`
    - Tankfüllstand: `ATSH7E0`, dann `222206` (Kombiinstrument: `ATSH714`, dann `222206`)
    - Reichweite: `ATSH714`, dann `222294`
    - Filter für UDS-Antworten: Motor `ATCRA7E8`, Kombiinstrument `ATCRA77E`
    - Verbrauch: nur Luftmasse (`0110`), daraus lässt sich der Verbrauch schätzen
-3. **Release-Workflow:** GitHub Actions baut bei jedem Tag APK, MSI und DMG und hängt sie ans Release.
+3. ~~Release-Workflow~~ erledigt, siehe [Neue Version veröffentlichen](#neue-version-veröffentlichen).
 4. **TestFlight** (braucht bezahltes Apple-Entwicklerkonto): Updates ohne Kabel, keine 7-Tage-Grenze.

@@ -467,6 +467,16 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
     /** Freier Befehl für Tests, läuft ebenfalls durch den Nur-Lesen-Filter. */
     fun sendRaw(command: String) = withElm { e -> e.send(command, 5000) }
 
+    /** VW-Kennung lesen: Adresse setzen, abfragen, danach Standardadresse (7DF) wiederherstellen. */
+    fun runVwTest(test: VwTest) = withElm { e ->
+        log("— Test: ${test.label} —")
+        val answers = e.sendAll(
+            listOf("ATSH${test.header}", "ATCRA${test.filter}", "22${test.did}"),
+            finally = listOf("ATAR", "ATSH7DF"),
+        )
+        log(VwTests.describe(test, answers.last()))
+    }
+
     /** Befehle laufen über die Sperre im [Elm327] nacheinander, auch neben den Live-Werten. */
     private fun withElm(block: suspend (Elm327) -> Unit) {
         val e = elm ?: run { _state.update { it.copy(error = "Nicht verbunden") }; return }

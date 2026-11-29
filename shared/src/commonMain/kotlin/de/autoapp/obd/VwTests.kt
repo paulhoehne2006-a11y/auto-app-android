@@ -1,0 +1,59 @@
+package de.autoapp.obd
+
+/**
+ * VW-spezifische Lese-Tests (UDS 22 = ReadDataByIdentifier) für den Golf 7.
+ * Ob das Steuergerät die Kennung liefert, ist unsicher – genau das sollen die Tests zeigen.
+ * Alle Befehle gehen durch den [ReadOnlyGuard].
+ */
+data class VwTest(
+    val label: String,
+    /** Steuergerät-Adresse (ATSH) und Antwortfilter (ATCRA). */
+    val header: String,
+    val filter: String,
+    val did: String,
+)
+
+object VwTests {
+    val all = listOf(
+        VwTest("Kilometerstand (Motor)", "7E0", "7E8", "295A"),
+        VwTest("Tank (Motor)", "7E0", "7E8", "2206"),
+        VwTest("Tank (Kombi)", "714", "77E", "2206"),
+        VwTest("Reichweite (Kombi)", "714", "77E", "2294"),
+    )
+
+    /**
+     * Wertet eine Antwort aus. Positiv: „62 <DID> <Daten>“. Negativ: „7F 22 <Code>“.
+     * Liefert eine lesbare Zeile für die Konsole.
+     */
+    fun describe(test: VwTest, answer: String): String {
+        val hex = answer.lines()
+            .map { it.replace(" ", "").uppercase() }
+            .map { it.substringAfter(':', it) } // Mehrzeilige Antworten („0: …“) zusammensetzen
+            .filter { l -> l.isNotEmpty() && l.all { it.isDigit() || it in 'A'..'F' } }
+            .joinToString("")
+        val positive = "62" + test.did
+        val i = hex.indexOf(positive)
+        if (i >= 0) {
+            val data = hex.substring(i + positive.length).chunked(2).filter { it.length == 2 }
+            if (data.isEmpty()) return "${test.label}: Antwort ohne Daten"
+            val raw = data.joinToString(" ")
+            val number = data.take(4).joinToString("").toLong(16)
+            return "✓ ${test.label}: Daten $raw (als Zahl: $number)"
+        }
+        val neg = hex.indexOf("7F22")
+        if (neg >= 0 && hex.length >= neg + 6) {
+            val code = hex.substring(neg + 4, neg + 6)
+            val why = when (code) {
+                "11" -> "Dienst nicht unterstützt"
+                "12", "31" -> "Kennung wird von diesem Steuergerät nicht geliefert"
+                "22" -> "Bedingungen nicht erfüllt (Zündung an?)"
+                "33" -> "Steuergerät verlangt Freischaltung"
+                "78" -> "Steuergerät antwortet verzögert"
+                else -> "Fehlercode $code"
+            }
+            return "✗ ${test.label}: $why"
+        }
+        if (answer.contains("NO DATA", true)) return "✗ ${test.label}: keine Antwort vom Steuergerät (NO DATA)"
+        return "? ${test.label}: unerwartete Antwort „${answer.replace("\n", " ").take(60)}“"
+    }
+}
