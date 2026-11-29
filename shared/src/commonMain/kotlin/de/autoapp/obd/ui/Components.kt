@@ -1,5 +1,12 @@
 package de.autoapp.obd.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -56,11 +63,14 @@ val CardGap: Dp = 12.dp
 /** Scrollbare Seite mit Standardabständen. */
 @Composable
 fun ScreenColumn(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(ScreenPadding),
-        verticalArrangement = Arrangement.spacedBy(CardGap),
-        content = content,
-    )
+    val counter = remember { AppearCounter() }
+    CompositionLocalProvider(LocalAppear provides counter) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(ScreenPadding),
+            verticalArrangement = Arrangement.spacedBy(CardGap),
+            content = content,
+        )
+    }
 }
 
 /** Seitentitel „Mein Golf“ / „Verbrauch“ mit Untertitel und optionalem Element rechts. */
@@ -96,12 +106,15 @@ fun AppCard(
 ) {
     val c = colors()
     val shape = RoundedCornerShape(22.dp)
+    val press = rememberPress(0.98f)
     Column(
-        modifier.fillMaxWidth()
+        modifier.appear()
+            .then(if (onClick != null) press.scaleModifier else Modifier)
+            .fillMaxWidth()
             .clip(shape)
             .background(c.card)
             .border(1.dp, c.border, shape)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (onClick != null) press.clickModifier(onClick = onClick) else Modifier)
             .padding(padding),
         verticalArrangement = Arrangement.spacedBy(spacing),
         content = content,
@@ -122,12 +135,13 @@ fun PillButton(
     val shape = RoundedCornerShape(22.dp)
     val bg = if (primary) c.accent else c.card
     val fg = if (primary) c.onAccent else c.text
+    val press = rememberPress()
     Row(
-        modifier.height(44.dp)
+        modifier.then(press.scaleModifier).height(44.dp)
             .clip(shape)
             .background(if (enabled) bg else bg.copy(alpha = 0.4f))
             .then(if (primary) Modifier else Modifier.border(1.dp, c.track, shape))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .then(press.clickModifier(enabled = enabled, onClick = onClick))
             .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -144,12 +158,13 @@ fun PillButton(
 @Composable
 fun IconCircleButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = colors()
+    val press = rememberPress(0.88f)
     Box(
-        modifier.size(44.dp)
+        modifier.then(press.scaleModifier).size(44.dp)
             .clip(CircleShape)
             .background(c.card)
             .border(1.dp, c.track, CircleShape)
-            .clickable(role = Role.Button, onClick = onClick),
+            .then(press.clickModifier(onClick = onClick)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription, tint = c.text, modifier = Modifier.size(20.dp))
@@ -216,8 +231,11 @@ fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Un
 @Composable
 fun ProgressBar(fraction: Float, modifier: Modifier = Modifier, color: Color = colors().accent) {
     val c = colors()
+    // Füllt sich beim Anzeigen und gleitet bei Änderungen
+    val shown = remember { Animatable(0f) }
+    LaunchedEffect(fraction) { shown.animateTo(fraction.coerceIn(0f, 1f), tween(1000, easing = FastOutSlowInEasing)) }
     Box(modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.track)) {
-        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp)).background(color))
+        Box(Modifier.fillMaxWidth(shown.value).height(6.dp).clip(RoundedCornerShape(3.dp)).background(color))
     }
 }
 
@@ -254,19 +272,21 @@ fun CardDivider() = Box(Modifier.fillMaxWidth().height(1.dp).background(colors()
 
 /** Kleiner Status-Chip mit Punkt („Keine Fehler“, „Batterie 12,6 V“). */
 @Composable
-fun StatusChip(text: String, dot: Color, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+fun StatusChip(text: String, dot: Color, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, pulse: Boolean = false) {
     val c = colors()
     val shape = RoundedCornerShape(18.dp)
+    val press = rememberPress()
     Row(
-        modifier.height(36.dp).clip(shape).background(c.card).border(1.dp, c.border, shape)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+        modifier.appear().then(press.scaleModifier).height(36.dp).clip(shape).background(c.card).border(1.dp, c.border, shape)
+            .then(if (onClick != null) press.clickModifier(onClick = onClick) else Modifier)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
+        PulseDot(dot, pulse)
         Spacer(Modifier.width(8.dp))
-        Text(text, color = c.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        // Neuer Text blendet weich über
+        Crossfade(text, label = "chip") { Text(it, color = c.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
     }
 }
 
@@ -280,9 +300,11 @@ fun AppTextField(
     keyboardType: KeyboardType = KeyboardType.Text,
     placeholder: String? = null,
     password: Boolean = false,
+    trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     val c = colors()
     OutlinedTextField(
+        trailingIcon = trailingIcon,
         visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
         value = value,
         onValueChange = onValueChange,

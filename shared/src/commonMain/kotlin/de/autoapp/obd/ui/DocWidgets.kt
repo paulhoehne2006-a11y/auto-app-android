@@ -116,12 +116,6 @@ fun MultiLineField(value: String, onValueChange: (String) -> Unit, label: String
     )
 }
 
-/** Datumsfeld im Format TT.MM.JJJJ. */
-@Composable
-fun DateField(value: String, onValueChange: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
-    AppTextField(value, onValueChange, label, modifier, keyboardType = KeyboardType.Number, placeholder = "TT.MM.JJJJ")
-}
-
 /** Suchfeld mit Lupe. */
 @Composable
 fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {

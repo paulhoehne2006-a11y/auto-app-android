@@ -1,5 +1,11 @@
 package de.autoapp.obd.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -104,11 +110,32 @@ fun StartScreen(
                 .border(1.dp, c.border, photoShape),
             contentAlignment = Alignment.BottomCenter,
         ) {
+            // Leuchten unter dem Auto, solange der Adapter verbunden ist
+            if (obd.conn == ConnState.CONNECTED) {
+                val glow by breathing(0.16f, 0.5f)
+                val accent = c.accent
+                Box(Modifier.matchParentSize().drawBehind {
+                    val w = size.width
+                    val h = size.height
+                    drawOval(
+                        Brush.radialGradient(listOf(accent.copy(alpha = glow), Color.Transparent), center = Offset(w / 2, h * 0.84f), radius = w * 0.42f),
+                        topLeft = Offset(w * 0.08f, h * 0.64f), size = Size(w * 0.84f, h * 0.38f),
+                    )
+                })
+            }
+            // Das Auto fährt beim Öffnen herein
+            val drive = remember { Animatable(0f) }
+            LaunchedEffect(Unit) { drive.animateTo(1f, tween(1200, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))) }
             Image(
                 painter = painterResource(Res.drawable.golf),
                 contentDescription = "Weißer Golf 7",
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxSize()
+                    .graphicsLayer {
+                        translationX = (1f - drive.value) * -size.width * 0.75f
+                        alpha = (drive.value * 1.8f).coerceAtMost(1f)
+                    }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 alignment = Alignment.BottomCenter,
             )
         }
@@ -123,7 +150,7 @@ fun StartScreen(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Label("Kilometerstand")
-                    BigValue(data.odometerKm?.de() ?: "–", "km")
+                    BigValue(animatedCount(data.odometerKm)?.de() ?: "–", "km")
                 }
                 Column(
                     Modifier.weight(1f).heightIn(min = 44.dp)
@@ -131,7 +158,7 @@ fun StartScreen(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Label("Restreichweite ca.")
-                    BigValue(range?.de() ?: "–", "km", color = c.accent)
+                    BigValue(animatedCount(range)?.de() ?: "–", "km", color = c.accent)
                 }
             }
             val fuel = data.fuelLiters
@@ -177,9 +204,9 @@ fun StartScreen(
         }
         val volts = obd.batteryVolts.takeIf { connected } ?: saved?.batteryVolts
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatusChip(errText, errDot, Modifier.weight(1f), onClick = onOpenAdapter)
+            StatusChip(errText, errDot, Modifier.weight(1f), onClick = onOpenAdapter, pulse = connected && obd.ecuOnline)
             if (volts != null) {
-                StatusChip("Batterie ${volts.de(1)} V", if (volts >= 12.2) c.ok else c.warn, Modifier.weight(1f), onClick = onOpenAdapter)
+                StatusChip("Batterie ${volts.de(1)} V", if (volts >= 12.2) c.ok else c.warn, Modifier.weight(1f), onClick = onOpenAdapter, pulse = connected)
             } else {
                 StatusChip("Batterie: unbekannt", c.muted, Modifier.weight(1f), onClick = onOpenAdapter)
             }
@@ -243,10 +270,11 @@ private fun ParkingCard(parking: Parking?, store: AppStore) {
 
     AppCard(padding = PaddingValues(0.dp), spacing = 0.dp) {
         if (hasCoords) {
-            OsmMap(
-                lat = lat!!, lon = lon!!,
-                modifier = Modifier.fillMaxWidth().height(160.dp).clickable(role = Role.Button) { fullscreen = true },
-            )
+            Box(Modifier.fillMaxWidth().height(160.dp)) {
+                ParkingMap(lat = lat!!, lon = lon!!, modifier = Modifier.matchParentSize())
+                // Tippen öffnet die Karte im Vollbild (die Vorschau selbst lässt sich nicht verschieben)
+                Box(Modifier.matchParentSize().clickable(role = Role.Button) { fullscreen = true })
+            }
         } else {
             Box(Modifier.fillMaxWidth().height(80.dp).background(c.mapBg), contentAlignment = Alignment.Center) {
                 Text(
@@ -310,7 +338,7 @@ private fun ParkingCard(parking: Parking?, store: AppStore) {
     if (fullscreen && hasCoords) {
         Dialog(onDismissRequest = { fullscreen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.fillMaxSize().background(c.bg)) {
-                OsmMap(lat = lat!!, lon = lon!!, modifier = Modifier.fillMaxSize(), zoom = 17, interactive = true)
+                ParkingMap(lat = lat!!, lon = lon!!, modifier = Modifier.fillMaxSize(), interactive = true)
                 Box(
                     Modifier.align(Alignment.TopStart).padding(12.dp).size(40.dp).clip(CircleShape)
                         .background(c.card).border(1.dp, c.border, CircleShape)

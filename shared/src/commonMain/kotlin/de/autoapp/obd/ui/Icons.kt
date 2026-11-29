@@ -60,5 +60,6 @@ object AppIcons {
     val Paperclip = icon("paperclip", "M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L10 17.5a2 2 0 0 1-3-3l7.5-7.5")
     val External = icon("external", "M14 4h6v6M20 4l-9 9", "M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5")
     val Refresh = icon("refresh", "M20 12a8 8 0 1 1-2.3-5.6", "M20 4v5h-5")
+    val Calendar = icon("calendar", "M4 6h16v14H4z", "M4 10h16M8 3v4M16 3v4", "M8 14h2M14 14h2M8 17h2")
     val Download = icon("download", "M12 4v11M7 10l5 5 5-5M5 20h14")
 }

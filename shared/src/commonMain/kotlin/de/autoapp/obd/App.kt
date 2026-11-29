@@ -1,5 +1,26 @@
 package de.autoapp.obd
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -111,36 +132,44 @@ fun App() {
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .imePadding()
             ) {
-                when (overlay) {
-                    Overlay.SETTINGS -> SettingsScreen(
-                        data = data, store = store,
-                        onBack = { overlay = null },
-                        onOpenAdapter = { overlay = Overlay.ADAPTER },
-                    )
-                    Overlay.ADAPTER -> AdapterScreen(obd, obdState, onBack = { overlay = null })
-                    null -> when (tab) {
-                        Tab.START -> StartScreen(
-                            data = data, store = store, obd = obdState,
-                            onOpenVerbrauch = { tab = Tab.VERBRAUCH },
-                            onOpenSettings = { overlay = Overlay.SETTINGS },
+                // Seitenwechsel: Reiter gleiten zur Seite, Einstellungen und Adapter schieben sich darüber
+                AnimatedContent(
+                    targetState = overlay to tab,
+                    transitionSpec = { screenTransition(initialState, targetState) },
+                    contentAlignment = Alignment.TopCenter,
+                    label = "Seiten",
+                ) { screen ->
+                    when (screen.first) {
+                        Overlay.SETTINGS -> SettingsScreen(
+                            data = data, store = store,
+                            onBack = { overlay = null },
                             onOpenAdapter = { overlay = Overlay.ADAPTER },
                         )
-                        Tab.VERBRAUCH -> VerbrauchScreen(data = data, store = store)
-                        Tab.SERVICE -> ServiceScreen(
-                            data = data, store = store, obd = obdState,
-                            onReadDtcs = obd::readDtcs,
-                            onOpenAdapter = { overlay = Overlay.ADAPTER },
-                        )
-                        Tab.TANKEN -> TankenScreen(data = data, store = store, onOpenSettings = { overlay = Overlay.SETTINGS })
-                        Tab.RECHNUNGEN -> RechnungenScreen(
-                            data = data, store = store,
-                            openInvoiceId = openInvoiceId,
-                            onInvoiceOpened = { openInvoiceId = null },
-                        )
-                        Tab.ABE -> AbeScreen(
-                            data = data, store = store,
-                            onOpenInvoice = { id -> openInvoiceId = id; tab = Tab.RECHNUNGEN },
-                        )
+                        Overlay.ADAPTER -> AdapterScreen(obd, obdState, onBack = { overlay = null })
+                        null -> when (screen.second) {
+                            Tab.START -> StartScreen(
+                                data = data, store = store, obd = obdState,
+                                onOpenVerbrauch = { tab = Tab.VERBRAUCH },
+                                onOpenSettings = { overlay = Overlay.SETTINGS },
+                                onOpenAdapter = { overlay = Overlay.ADAPTER },
+                            )
+                            Tab.VERBRAUCH -> VerbrauchScreen(data = data, store = store)
+                            Tab.SERVICE -> ServiceScreen(
+                                data = data, store = store, obd = obdState,
+                                onReadDtcs = obd::readDtcs,
+                                onOpenAdapter = { overlay = Overlay.ADAPTER },
+                            )
+                            Tab.TANKEN -> TankenScreen(data = data, store = store, onOpenSettings = { overlay = Overlay.SETTINGS })
+                            Tab.RECHNUNGEN -> RechnungenScreen(
+                                data = data, store = store,
+                                openInvoiceId = openInvoiceId,
+                                onInvoiceOpened = { openInvoiceId = null },
+                            )
+                            Tab.ABE -> AbeScreen(
+                                data = data, store = store,
+                                onOpenInvoice = { id -> openInvoiceId = id; tab = Tab.RECHNUNGEN },
+                            )
+                        }
                     }
                 }
             }
@@ -152,33 +181,68 @@ fun App() {
     }
 }
 
-/** Leiste unten: Start, Verbrauch, Service, Tanken, Rechnungen, ABE. */
+/** Leiste unten: Start, Verbrauch, Service, Tanken, Rechnungen, ABE. Die Markierung gleitet zum gewählten Reiter. */
 @Composable
 private fun BottomNav(selected: Tab?, onSelect: (Tab) -> Unit) {
     val c = colors()
     Column(Modifier.fillMaxWidth().background(c.nav)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
-        Row(
+        BoxWithConstraints(
             Modifier.fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
         ) {
-            Tab.entries.forEach { t ->
-                val on = t == selected
-                val color = if (on) c.accent else c.muted
-                Column(
-                    Modifier.weight(1f).height(52.dp).clickable(role = Role.Tab) { onSelect(t) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-                ) {
-                    Icon(t.icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
-                    // 6 Reiter: kleinere Schrift, damit „Rechnungen“ auf ein iPhone passt
-                    Text(
-                        t.label, color = color, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
-                        fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
-                    )
+            val itemWidth = maxWidth / Tab.entries.size
+            val x by animateDpAsState(itemWidth * (selected?.ordinal ?: 0), spring(dampingRatio = 0.7f, stiffness = 380f), label = "reiter")
+            val pill by animateFloatAsState(if (selected != null) 1f else 0f, label = "pille")
+            Box(
+                Modifier.offset(x = x).width(itemWidth).height(52.dp).padding(horizontal = 3.dp)
+                    .graphicsLayer { alpha = pill; scaleX = 0.8f + 0.2f * pill; scaleY = 0.8f + 0.2f * pill }
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(c.accent.copy(alpha = 0.14f))
+            )
+            Row(Modifier.fillMaxWidth()) {
+                Tab.entries.forEach { t ->
+                    val on = t == selected
+                    val color by animateColorAsState(if (on) c.accent else c.muted, tween(250), label = "farbe")
+                    val scale by animateFloatAsState(if (on) 1.14f else 1f, spring(dampingRatio = 0.42f, stiffness = 520f), label = "symbol")
+                    Column(
+                        Modifier.weight(1f).height(52.dp)
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { onSelect(t) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                    ) {
+                        Icon(
+                            t.icon, contentDescription = null, tint = color,
+                            modifier = Modifier.size(22.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+                        )
+                        // 6 Reiter: kleinere Schrift, damit „Rechnungen“ auf ein iPhone passt
+                        Text(
+                            t.label, color = color, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
+                            fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+/** Reiter: kurzer Schwenk in Leserichtung. Einstellungen/Adapter: schieben sich von rechts herein. */
+private fun screenTransition(from: Pair<Overlay?, Tab>, to: Pair<Overlay?, Tab>): ContentTransform {
+    val (fromO, fromT) = from
+    val (toO, toT) = to
+    val forward = when {
+        fromO == null && toO != null -> true
+        fromO != null && toO == null -> false
+        fromO != null && toO != null -> toO.ordinal >= fromO.ordinal
+        else -> toT.ordinal >= fromT.ordinal
+    }
+    val overlay = fromO != toO
+    val dir = if (forward) 1 else -1
+    val share = if (overlay) 0.35f else 0.12f
+    val curve = tween<IntOffset>(340, easing = FastOutSlowInEasing)
+    val enter = slideInHorizontally(curve) { (dir * it * share).toInt() } + fadeIn(tween(260, delayMillis = 40))
+    val exit = slideOutHorizontally(curve) { (-dir * it * share * 0.4f).toInt() } + fadeOut(tween(160))
+    return ContentTransform(enter, exit, sizeTransform = SizeTransform(clip = false))
 }

@@ -299,7 +299,7 @@ private fun AddRefuelDialog(data: AppData, store: AppStore, onDismiss: () -> Uni
             }
         },
     ) {
-        AppTextField(date, { date = it }, "Datum", placeholder = "TT.MM.JJJJ")
+        DateField(date, { date = it }, "Datum")
         AppTextField(km, { km = it }, "Kilometerstand", keyboardType = KeyboardType.Number)
         AppTextField(liters, { liters = it }, "Liter", keyboardType = KeyboardType.Decimal)
         AppTextField(price, { price = it }, "Preis pro Liter in €", keyboardType = KeyboardType.Decimal)

@@ -261,7 +261,7 @@ private fun AddReminderDialog(onDismiss: () -> Unit, onSave: (String, kotlinx.da
     ) {
         QuickPicks(listOf("HU/AU", "Reifenwechsel", "Versicherung", "Ölwechsel")) { title = it }
         AppTextField(title, { title = it }, "Titel")
-        AppTextField(due, { due = it }, "Fällig am", placeholder = "TT.MM.JJJJ")
+        DateField(due, { due = it }, "Fällig am")
         AppTextField(note, { note = it }, "Notiz (optional)")
     }
 }
@@ -297,7 +297,7 @@ private fun AddServiceDialog(
     ) {
         QuickPicks(listOf("Ölwechsel", "Luftfilter", "Pollenfilter", "Bremsen", "Inspektion", "Zahnriemen")) { title = it }
         AppTextField(title, { title = it }, "Was wurde gemacht")
-        AppTextField(date, { date = it }, "Datum", placeholder = "TT.MM.JJJJ")
+        DateField(date, { date = it }, "Datum")
         AppTextField(km, { km = it }, "Kilometerstand (optional)", keyboardType = KeyboardType.Number)
         AppTextField(cost, { cost = it }, "Kosten in € (optional)", keyboardType = KeyboardType.Decimal)
         AppTextField(note, { note = it }, "Notiz (optional)")
