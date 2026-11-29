@@ -3,80 +3,134 @@
 package de.autoapp.obd
 
 import kotlin.uuid.ExperimentalUuidApi
-import com.juul.kable.Advertisement
 import com.juul.kable.DiscoveredCharacteristic
 import com.juul.kable.Peripheral
 import com.juul.kable.Scanner
 import com.juul.kable.State
-import com.juul.kable.toIdentifier
 import com.juul.kable.WriteType
 import com.juul.kable.indicate
 import com.juul.kable.notify
+import com.juul.kable.read
+import com.juul.kable.toIdentifier
 import com.juul.kable.write
 import com.juul.kable.writeWithoutResponse
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * ELM327 über Bluetooth LE (z. B. Vgate iCar Pro 2S, vLinker, Carly).
- * Die meisten Adapter haben einen Notify- und einen Write-Kanal, die UUIDs sind je Hersteller
- * verschieden. Bekannte Kombinationen werden bevorzugt, sonst wird automatisch gesucht.
+ * ELM327 über Bluetooth LE (z. B. vLinker, OBDLink CX, Vgate iCar Pro).
+ * Die Kanäle (UUIDs) sind je Hersteller verschieden. Deshalb: auf allen Notify-Kanälen mithören,
+ * dann nacheinander auf jedem Schreib-Kanal „ATI“ senden und den nehmen, auf dem eine Antwort kommt.
+ * Alles, was dabei passiert, landet in der Konsole (Adapter & Diagnose).
  */
-class BleTransport(private val peripheral: Peripheral, name: String) : ObdTransport {
+class BleTransport(private val peripheral: Peripheral, private val name: String) : ObdTransport {
     override val description = "Bluetooth LE · $name"
     private val bytes = Channel<ByteArray>(Channel.UNLIMITED)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var observeJob: Job? = null
+    private val observers = mutableListOf<Job>()
     private var writeChar: DiscoveredCharacteristic? = null
     private var writeType = WriteType.WithResponse
+    private var log: (String) -> Unit = {}
+
+    /** Während der Kanalsuche landen Antworten hier statt beim ELM327-Treiber. */
+    private var probe: Channel<ByteArray>? = null
 
     override val incoming: Flow<ByteArray> = bytes.receiveAsFlow()
+
+    override fun setLogger(log: (String) -> Unit) { this.log = log }
 
     override suspend fun open() {
         peripheral.connect()
         val services = peripheral.services.value ?: throw ObdException("Keine BLE-Dienste gefunden")
         val chars = services.flatMap { it.characteristics }
 
-        fun uuid(c: DiscoveredCharacteristic) = c.characteristicUuid.toString().lowercase()
-        fun svc(c: DiscoveredCharacteristic) = c.serviceUuid.toString().lowercase()
+        // GATT-Tabelle in die Konsole: zeigt, was der Adapter anbietet
+        log("BLE verbunden: $name")
+        services.forEach { s ->
+            log("Dienst ${short(s.serviceUuid.toString())}")
+            s.characteristics.forEach { c -> log("  Kanal ${short(c.characteristicUuid.toString())} [${props(c)}]") }
+        }
 
-        // Bevorzugte Paare (Service-Präfix, Notify, Write)
+        val standard = listOf("00001800", "00001801", "0000180a", "0000180f")
+        val candidates = chars.filterNot { c -> standard.any { svc(c).startsWith(it) } }
         val known = listOf(
             Triple("0000fff0", "0000fff1", "0000fff2"),
             Triple("0000ffe0", "0000ffe1", "0000ffe1"),
             Triple("000018f0", "00002af0", "00002af1"),
             Triple("e7810a71", "bef8d6c9", "bef8d6c9"),
         )
-        var notifyC: DiscoveredCharacteristic? = null
-        var writeC: DiscoveredCharacteristic? = null
-        for ((s, n, w) in known) {
-            val inSvc = chars.filter { svc(it).startsWith(s) }
-            val nc = inSvc.firstOrNull { uuid(it).startsWith(n) && (it.properties.notify || it.properties.indicate) }
-            val wc = inSvc.firstOrNull { uuid(it).startsWith(w) && (it.properties.write || it.properties.writeWithoutResponse) }
-            if (nc != null && wc != null) { notifyC = nc; writeC = wc; break }
+        fun rank(c: DiscoveredCharacteristic, pick: (Triple<String, String, String>) -> String): Int {
+            val i = known.indexOfFirst { svc(c).startsWith(it.first) && uuid(c).startsWith(pick(it)) }
+            return if (i >= 0) i else known.size
         }
-        if (notifyC == null || writeC == null) {
-            // Generisch: erster Dienst (außer Standarddiensten 18xx GAP/GATT/Geräteinfo) mit Notify + Write
-            val standard = listOf("00001800", "00001801", "0000180a", "0000180f")
-            val candidates = chars.filterNot { c -> standard.any { svc(c).startsWith(it) } }
-            notifyC = candidates.firstOrNull { it.properties.notify || it.properties.indicate }
-            writeC = candidates.firstOrNull { svc(it) == notifyC?.let(::svc) && (it.properties.write || it.properties.writeWithoutResponse) }
-                ?: candidates.firstOrNull { it.properties.write || it.properties.writeWithoutResponse }
+        val notifyChars = candidates.filter { it.properties.notify || it.properties.indicate }.sortedBy { rank(it) { k -> k.second } }
+        val writeChars = candidates.filter { it.properties.write || it.properties.writeWithoutResponse }.sortedBy { rank(it) { k -> k.third } }
+        if (notifyChars.isEmpty()) throw ObdException("Kein Notify-Kanal gefunden – ist das ein BLE-OBD-Adapter?")
+        if (writeChars.isEmpty()) throw ObdException("Kein Schreib-Kanal gefunden")
+
+        // Auf allen Notify-Kanälen mithören
+        notifyChars.forEach { c ->
+            observers += scope.launch {
+                runCatching {
+                    peripheral.observe(c).collect { data ->
+                        val p = probe
+                        if (p != null) {
+                            log("  ← ${short(uuid(c))}: ${preview(data)}")
+                            p.trySend(data)
+                        } else {
+                            bytes.trySend(data)
+                        }
+                    }
+                }.onFailure { log("  Kanal ${short(uuid(c))} lässt sich nicht abonnieren: ${it.message}") }
+            }
         }
-        val nc = notifyC ?: throw ObdException("Kein Notify-Kanal gefunden – ist das ein BLE-OBD-Adapter?")
-        val wc = writeC ?: throw ObdException("Kein Schreib-Kanal gefunden")
-        writeChar = wc
-        writeType = if (wc.properties.writeWithoutResponse) WriteType.WithoutResponse else WriteType.WithResponse
-        observeJob = scope.launch { peripheral.observe(nc).collect { bytes.trySend(it) } }
+        delay(600) // Abos brauchen einen Moment
+
+        // Kanal suchen, auf dem der Adapter antwortet (nur „ATI“ = Versionsabfrage, ändert nichts)
+        ReadOnlyGuard.check("ATI")
+        val p = Channel<ByteArray>(Channel.UNLIMITED)
+        probe = p
+        var found = false
+        search@ for (w in writeChars) {
+            val types = buildList {
+                if (w.properties.writeWithoutResponse) add(WriteType.WithoutResponse)
+                if (w.properties.write) add(WriteType.WithResponse)
+            }
+            for (t in types) {
+                while (p.tryReceive().isSuccess) { /* leeren */ }
+                log("→ ATI über ${short(uuid(w))} (${if (t == WriteType.WithResponse) "mit" else "ohne"} Bestätigung)")
+                val sent = runCatching { peripheral.write(w, "ATI\r".encodeToByteArray(), t) }
+                if (sent.isFailure) { log("  Schreiben fehlgeschlagen: ${sent.exceptionOrNull()?.message}"); continue }
+                val answer = withTimeoutOrNull(2_000) { p.receive() }
+                if (answer != null) {
+                    writeChar = w
+                    writeType = t
+                    found = true
+                    // Rest der Antwort abwarten, dann verwerfen
+                    withTimeoutOrNull(1_500) { while (true) { if (p.receive().decodeToString().contains('>')) break } }
+                    break@search
+                }
+            }
+        }
+        probe = null
+        if (!found) {
+            writeChar = writeChars.first()
+            writeType = if (writeChars.first().properties.writeWithoutResponse) WriteType.WithoutResponse else WriteType.WithResponse
+            log("⚠ Keine Antwort auf keinem Kanal. Der Adapter spricht vermutlich kein ELM327.")
+        } else {
+            log("Kanal gefunden: ${short(uuid(writeChar!!))}")
+        }
     }
 
     override suspend fun write(data: ByteArray) {
@@ -90,9 +144,35 @@ class BleTransport(private val peripheral: Peripheral, name: String) : ObdTransp
     }
 
     override suspend fun close() {
-        observeJob?.cancel()
+        observers.forEach { it.cancel() }
         runCatching { peripheral.disconnect() }
         scope.cancel()
+    }
+
+    private fun uuid(c: DiscoveredCharacteristic) = c.characteristicUuid.toString().lowercase()
+    private fun svc(c: DiscoveredCharacteristic) = c.serviceUuid.toString().lowercase()
+
+    /** 16-Bit-UUIDs kurz („FFF1“), andere mit den ersten 8 Zeichen. */
+    private fun short(u: String): String {
+        val l = u.lowercase()
+        return if (l.startsWith("0000") && l.endsWith("-0000-1000-8000-00805f9b34fb")) l.substring(4, 8).uppercase() else l.take(8)
+    }
+
+    private fun props(c: DiscoveredCharacteristic) = buildList {
+        if (c.properties.read) add("lesen")
+        if (c.properties.write) add("schreiben")
+        if (c.properties.writeWithoutResponse) add("schreiben o. B.")
+        if (c.properties.notify) add("notify")
+        if (c.properties.indicate) add("indicate")
+    }.joinToString(", ")
+
+    /** Lesbarer Text, sonst Hex. */
+    private fun preview(data: ByteArray): String {
+        val text = data.decodeToString()
+        val printable = text.all { it == '\r' || it == '\n' || it == '>' || it.code in 32..126 }
+        return if (printable) "\"" + text.replace("\r", "\\r").replace("\n", "\\n").take(60) + "\""
+        else data.take(24).joinToString(" ") { (it.toInt() and 0xFF).toString(16).uppercase().padStart(2, '0') } +
+            if (data.size > 24) " … (${data.size} Byte)" else ""
     }
 }
 
@@ -105,7 +185,8 @@ class BleDiscovery : AdapterDiscovery {
                 id = adv.identifier.toString(),
                 name = name,
                 kind = AdapterKind.BLE,
-                rssi = adv.rssi,
+                // 127 heißt bei iOS „unbekannt“
+                rssi = adv.rssi.takeIf { it < 0 },
                 createTransport = { BleTransport(Peripheral(adv), name) },
             )
         }

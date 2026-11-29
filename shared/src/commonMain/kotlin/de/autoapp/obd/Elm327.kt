@@ -25,6 +25,7 @@ class Elm327(private val transport: ObdTransport, private val scope: CoroutineSc
     val readerJob: Job? get() = reader
 
     suspend fun open() {
+        transport.setLogger(log)
         transport.open()
         reader = scope.launch {
             transport.incoming.collect { bytes -> bytes.forEach { chars.trySend((it.toInt() and 0xFF).toChar()) } }

@@ -10,6 +10,8 @@ interface ObdTransport {
     /** Alle vom Adapter empfangenen Bytes. Muss nach [open] aktiv sein. */
     val incoming: Flow<ByteArray>
     suspend fun close()
+    /** Meldungen für die Konsole (z. B. gefundene Bluetooth-Kanäle). */
+    fun setLogger(log: (String) -> Unit) {}
     /** Kehrt zurück, wenn die Verbindung von außen abbricht (Adapter aus, außer Reichweite). */
     suspend fun awaitClosed() { kotlinx.coroutines.awaitCancellation() }
 }

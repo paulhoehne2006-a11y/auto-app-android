@@ -102,6 +102,9 @@ if [ "$OK" = "1" ]; then
         [ -n "$SECS" ] && EXPIRES=$(date -r "$SECS" '+%d.%m.%Y um %H:%M')
         echo "  Signatur gültig bis $EXPIRES – davor dieses Skript erneut ausführen."
     fi
+elif ! grep -q "Launched application" "$TMP/console.log"; then
+    # Gestartet wurde gar nicht – meist ist das iPhone gesperrt oder der Bildschirm aus
+    fail "Installiert, aber die Startprüfung kam nicht dran (iPhone gesperrt?). Entsperren und Skript erneut ausführen oder die App selbst öffnen."
 else
     tail -15 "$TMP/console.log" | sed 's/^/  /'
     fail "Die App hat kein erstes Bild gezeichnet. Die Meldungen oben zeigen, bis wohin sie kam."

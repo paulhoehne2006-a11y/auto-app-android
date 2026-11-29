@@ -207,6 +207,14 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
         }
     }
 
+    /** Verständliche Fehlermeldung beim Verbinden. */
+    private fun explain(ex: Throwable, adapter: String): String {
+        val msg = ex.message ?: ex.toString()
+        if (!msg.startsWith("Keine Antwort auf AT")) return msg
+        return "Der Adapter antwortet nicht auf ELM327-Befehle. Steckt er im Auto, und ist er gerade nicht mit einer " +
+            "anderen App verbunden (z. B. Carly oder Car Scanner im Hintergrund)? Details stehen in der Konsole."
+    }
+
     private suspend fun transportFor(r: RememberedAdapter): ObdTransport? = when (r.kind) {
         AdapterKind.WIFI -> TcpTransport(r.host, r.port)
         AdapterKind.DEMO -> null
@@ -262,7 +270,7 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
             throw ex
         } catch (ex: Throwable) {
             if (!connected) {
-                _state.update { it.copy(conn = ConnState.ERROR, error = ex.message ?: ex.toString()) }
+                _state.update { it.copy(conn = ConnState.ERROR, error = explain(ex, t.description)) }
                 return End.FAILED
             }
             return End.LOST
