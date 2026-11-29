@@ -33,3 +33,13 @@ class UpdateCheckerTest {
         assertIs<UpdateResult.Failed>(UpdateChecker.evaluate("kein json", "1.0.0", PlatformKind.MAC))
     }
 }
+
+class SignatureTest {
+    @Test
+    fun ablaufdatumAusProvisioningProfil() {
+        val text = "\u0000binär<plist><dict><key>ExpirationDate</key>\n\t<date>2026-12-05T21:20:13Z</date><key>Name</key></dict></plist>"
+        assertEquals(kotlin.time.Instant.parse("2026-12-05T21:20:13Z"), parseProvisionExpiry(text))
+        assertEquals(null, parseProvisionExpiry("kein Profil"))
+        assertEquals(24, hoursUntil(kotlin.time.Instant.parse("2026-12-05T21:20:13Z"), kotlin.time.Instant.parse("2026-12-04T21:20:13Z")))
+    }
+}

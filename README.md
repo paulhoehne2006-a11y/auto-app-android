@@ -73,6 +73,22 @@ Desktop:
 
 iOS: `iosApp/iosApp.xcodeproj` in Xcode öffnen, als Ziel einen iPhone-15-Simulator wählen und starten. Für ein echtes iPhone zuerst `iosApp/Config/Local.xcconfig.example` nach `iosApp/Config/Local.xcconfig` kopieren und dort eigene Bundle-ID und Apple-Team-ID eintragen (die Datei wird nicht eingecheckt). Die Build-Phase in Xcode ruft `./gradlew :shared:embedAndSignAppleFrameworkForXcode` auf. Dafür muss JDK 17 gefunden werden.
 
+### Auf das eigene iPhone
+
+```bash
+scripts/iphone-install.sh
+```
+
+Baut die App, spielt sie auf das angeschlossene iPhone und prüft, dass sie startet (erstes Bild gezeichnet).
+Schlägt etwas fehl, zeigt das Skript, bis wohin die App kam.
+
+- **Xcode ▶ startet ohne Debugger** (geteiltes Schema `iosApp`). Mit angehängtem Debugger blieb die App auf dem
+  iPhone beim Laden weiß stehen, bevor ihr eigener Code lief. Debugger bei Bedarf: Product → Scheme → Edit Scheme →
+  Run → „Debug executable“.
+- **7-Tage-Grenze:** Mit einem kostenlosen Apple-Konto signiert Xcode die App nur für 7 Tage, danach startet sie nicht
+  mehr. Die App warnt 3 Tage vorher auf der Startseite; Einstellungen → „Installation gültig bis …“. Einfach das Skript
+  erneut ausführen. Ohne Grenze geht es nur mit einem bezahlten Apple-Entwicklerkonto (TestFlight).
+
 Android (mit angeschlossenem Gerät oder laufendem Emulator, SDK vorhanden):
 
 ```bash

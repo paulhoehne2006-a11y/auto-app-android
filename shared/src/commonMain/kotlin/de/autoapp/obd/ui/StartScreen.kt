@@ -1,5 +1,6 @@
 package de.autoapp.obd.ui
 
+import kotlinx.datetime.toLocalDateTime
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.CubicBezierEasing
@@ -239,6 +240,9 @@ fun StartScreen(
         // 6. Parkplatz
         ParkingCard(parking = data.parking, store = store)
 
+        // Warnung, bevor die 7-Tage-Signatur von Xcode abläuft (danach startet die App nicht mehr)
+        SignatureWarning()
+
         // 7. Hinweis auf Beispielwerte
         if (data.isSample) SampleHint()
     }
@@ -347,5 +351,23 @@ private fun ParkingCard(parking: Parking?, store: AppStore) {
                 ) { Icon(AppIcons.Close, contentDescription = "Schließen", tint = c.text, modifier = Modifier.size(20.dp)) }
             }
         }
+    }
+}
+
+@Composable
+private fun SignatureWarning() {
+    val c = colors()
+    val expiry = remember { de.autoapp.obd.update.appSignatureExpiresAt() } ?: return
+    val hours = de.autoapp.obd.update.hoursUntil(expiry)
+    if (hours >= 72) return
+    val local = expiry.toLocalDateTime(TimeZone.currentSystemDefault())
+    AppCard {
+        ListRow(
+            title = if (hours <= 0) "Installation abgelaufen" else "App läuft am ${local.date.de()} um ${local.hhmm()} ab",
+            subtitle = "Apple erlaubt ohne bezahltes Entwicklerkonto nur 7 Tage. Danach startet die App nicht mehr. " +
+                "Vorher neu installieren: iPhone an den Mac, im Projekt scripts/iphone-install.sh ausführen oder in Xcode ▶ drücken.",
+            trailingText = if (hours <= 0) "jetzt" else if (hours < 24) "< 1 Tag" else "${hours / 24} Tg.",
+            trailingColor = c.warn,
+        )
     }
 }

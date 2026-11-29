@@ -1,5 +1,10 @@
 package de.autoapp.obd.ui
 
+import de.autoapp.obd.update.appSignatureExpiresAt
+import de.autoapp.obd.update.hoursUntil
+import de.autoapp.obd.data.de
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,6 +55,10 @@ fun UpdateCard() {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(AppInfo.NAME, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                 Text("Version ${AppInfo.VERSION} · ${platformKind.label}", color = c.muted, fontSize = 12.sp)
+                appSignatureExpiresAt()?.let { exp ->
+                    Text("Installation gültig bis ${exp.toLocalDateTime(TimeZone.currentSystemDefault()).let { "${it.date.de()} ${it.hour.toString().padStart(2, '0')}:${it.minute.toString().padStart(2, '0')}" }}",
+                        color = if (hoursUntil(exp) < 72) c.warn else c.muted, fontSize = 12.sp)
+                }
             }
         }
 
