@@ -10,8 +10,11 @@ interface ObdTransport {
     /** Alle vom Adapter empfangenen Bytes. Muss nach [open] aktiv sein. */
     val incoming: Flow<ByteArray>
     suspend fun close()
+    /** Kehrt zurück, wenn die Verbindung von außen abbricht (Adapter aus, außer Reichweite). */
+    suspend fun awaitClosed() { kotlinx.coroutines.awaitCancellation() }
 }
 
+@kotlinx.serialization.Serializable
 enum class AdapterKind(val label: String) { BLE("Bluetooth LE"), SERIAL("COM-Port"), WIFI("WLAN"), DEMO("Demo") }
 
 /** Ein gefundener Adapter, mit dem man sich verbinden kann. */

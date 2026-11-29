@@ -26,6 +26,13 @@
 	<string>Die App verbindet sich per Bluetooth mit deinem OBD2-Adapter, um Werte vom Auto zu lesen.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Die App merkt sich, wo dein Auto steht.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Wenn du das Auto abstellst, merkt sich die App den Parkplatz – auch wenn das Handy in der Tasche ist.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-central</string>
+		<string>location</string>
+	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Die App verbindet sich mit WLAN-OBD2-Adaptern im lokalen Netz.</string>
 	<key>UIApplicationSceneManifest</key>

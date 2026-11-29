@@ -34,6 +34,7 @@ object SyncMerge {
             fuelLiters = fuel.fuelLiters,
             fuelUpdated = fuel.fuelUpdated,
             parking = listOfNotNull(local.parking, remote.parking).maxByOrNull { it.time },
+            vehicle = listOfNotNull(local.vehicle, remote.vehicle).maxByOrNull { it.time },
             refuels = join(local.refuels, remote.refuels, "refuel", { it.id }, { it.updatedAt }).sortedBy { it.odometerKm },
             services = join(local.services, remote.services, "service", { it.id }, { it.updatedAt }).sortedByDescending { it.date },
             reminders = join(local.reminders, remote.reminders, "reminder", { it.id }, { it.updatedAt }).sortedBy { it.due },

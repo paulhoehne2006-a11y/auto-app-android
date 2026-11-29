@@ -83,3 +83,38 @@ class DocumentsTest {
         assertEquals(InvoiceCategory.SONSTIGES, FileStorage.decode(json).invoices.single().category)
     }
 }
+
+class VehicleStatusTest {
+    private val t1 = kotlinx.datetime.LocalDateTime(2026, 11, 1, 8, 0)
+    private val t2 = kotlinx.datetime.LocalDateTime(2026, 11, 2, 8, 0)
+
+    @Test
+    fun neueWerteErsetzenFehlendeBleibenStehen() {
+        val old = VehicleStatus(t1, batteryVolts = 12.6, fuelLevelPct = 40.0, odometerKm = 1000)
+        val new = VehicleStatus(t2, batteryVolts = 14.1)
+        val m = old.updatedWith(new)
+        assertEquals(t2, m.time)
+        assertEquals(14.1, m.batteryVolts)
+        assertEquals(40.0, m.fuelLevelPct)
+        assertEquals(1000, m.odometerKm)
+    }
+
+    @Test
+    fun storeUebernimmtKilometerNurNachObenUndRechnetTankinhalt() {
+        val store = AppStore(storage = null, initial = AppData(odometerKm = 50_000, profile = CarProfile(tankCapacityL = 50.0)))
+        store.updateVehicle(VehicleStatus(t1, fuelLevelPct = 50.0, odometerKm = 49_000))
+        assertEquals(50_000, store.data.value.odometerKm)
+        assertEquals(25.0, store.data.value.fuelLiters)
+        store.updateVehicle(VehicleStatus(t2, odometerKm = 50_120))
+        assertEquals(50_120, store.data.value.odometerKm)
+        assertEquals(50.0, store.data.value.vehicle?.fuelLevelPct)
+    }
+
+    @Test
+    fun abgleichNimmtDenNeuerenFahrzeugstand() {
+        val a = AppData(vehicle = VehicleStatus(t1, batteryVolts = 12.0))
+        val b = AppData(vehicle = VehicleStatus(t2, batteryVolts = 13.0))
+        assertEquals(13.0, de.autoapp.obd.sync.SyncMerge.merge(a, b).vehicle?.batteryVolts)
+        assertEquals(13.0, de.autoapp.obd.sync.SyncMerge.merge(b, a).vehicle?.batteryVolts)
+    }
+}

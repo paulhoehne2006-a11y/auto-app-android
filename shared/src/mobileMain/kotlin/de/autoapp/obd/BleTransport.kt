@@ -7,6 +7,8 @@ import com.juul.kable.Advertisement
 import com.juul.kable.DiscoveredCharacteristic
 import com.juul.kable.Peripheral
 import com.juul.kable.Scanner
+import com.juul.kable.State
+import com.juul.kable.toIdentifier
 import com.juul.kable.WriteType
 import com.juul.kable.indicate
 import com.juul.kable.notify
@@ -14,6 +16,7 @@ import com.juul.kable.write
 import com.juul.kable.writeWithoutResponse
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.CoroutineScope
@@ -28,9 +31,8 @@ import kotlinx.coroutines.launch
  * Die meisten Adapter haben einen Notify- und einen Write-Kanal, die UUIDs sind je Hersteller
  * verschieden. Bekannte Kombinationen werden bevorzugt, sonst wird automatisch gesucht.
  */
-class BleTransport(private val advertisement: Advertisement, name: String) : ObdTransport {
+class BleTransport(private val peripheral: Peripheral, name: String) : ObdTransport {
     override val description = "Bluetooth LE · $name"
-    private val peripheral: Peripheral = Peripheral(advertisement)
     private val bytes = Channel<ByteArray>(Channel.UNLIMITED)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var observeJob: Job? = null
@@ -83,6 +85,10 @@ class BleTransport(private val advertisement: Advertisement, name: String) : Obd
         data.toList().chunked(20).forEach { peripheral.write(c, it.toByteArray(), writeType) }
     }
 
+    override suspend fun awaitClosed() {
+        peripheral.state.first { it is State.Disconnected }
+    }
+
     override suspend fun close() {
         observeJob?.cancel()
         runCatching { peripheral.disconnect() }
@@ -100,9 +106,16 @@ class BleDiscovery : AdapterDiscovery {
                 name = name,
                 kind = AdapterKind.BLE,
                 rssi = adv.rssi,
-                createTransport = { BleTransport(adv, name) },
+                createTransport = { BleTransport(Peripheral(adv), name) },
             )
         }
 }
 
 actual fun platformDiscovery(): AdapterDiscovery? = BleDiscovery()
+
+/**
+ * Gemerkten BLE-Adapter direkt ansprechen, ohne Suche. Auf dem iPhone bleibt der Verbindungswunsch
+ * beim System liegen, bis der Adapter erreichbar ist (auch wenn die App im Hintergrund ist).
+ */
+actual fun reconnectTransport(adapter: RememberedAdapter): ObdTransport? =
+    if (adapter.kind == AdapterKind.BLE) BleTransport(Peripheral(adapter.id.toIdentifier()), adapter.name) else null

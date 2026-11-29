@@ -28,6 +28,11 @@ object ObdPids {
     val MODULE_VOLTAGE = Pid(0x42, "Steuergerät-Spannung", "V", 2, 1) { (it[0] * 256 + it[1]) / 1000.0 }
     val AMBIENT = Pid(0x46, "Außentemperatur", "°C", 1) { it[0] - 40.0 }
 
+    /** Kilometerstand, nur bei neueren Autos (ab ca. 2019). */
+    val ODOMETER = Pid(0xA6, "Kilometerstand", "km", 4) {
+        ((it[0].toLong() shl 24) or (it[1].toLong() shl 16) or (it[2].toLong() shl 8) or it[3].toLong()) / 10.0
+    }
+
     val LIVE = listOf(RPM, SPEED, COOLANT, ENGINE_LOAD, MAF, MAP, INTAKE_TEMP, THROTTLE, FUEL_LEVEL, AMBIENT, MODULE_VOLTAGE, BARO)
 
     fun format(pid: Pid, value: Double): String =

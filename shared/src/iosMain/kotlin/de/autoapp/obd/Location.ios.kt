@@ -15,6 +15,7 @@ import platform.CoreLocation.kCLAuthorizationStatusDenied
 import platform.CoreLocation.kCLAuthorizationStatusNotDetermined
 import platform.CoreLocation.kCLAuthorizationStatusRestricted
 import platform.CoreLocation.kCLLocationAccuracyBest
+import platform.Foundation.NSBundle
 import platform.Foundation.NSError
 import platform.darwin.NSObject
 import kotlin.coroutines.resume
@@ -45,9 +46,21 @@ private class IosLocationProvider : LocationProvider {
         }
     }
 
+    /** Nur setzen, wenn Info.plist den Hintergrundmodus „location“ hat, sonst stürzt iOS die App ab. */
+    private val backgroundModeEnabled: Boolean =
+        (NSBundle.mainBundle.objectForInfoDictionaryKey("UIBackgroundModes") as? List<*>)?.contains("location") == true
+
     init {
         manager.delegate = delegate
         manager.desiredAccuracy = kCLLocationAccuracyBest
+    }
+
+    /** „Immer erlauben“, damit der Parkplatz auch mit dem Handy in der Tasche gespeichert wird. */
+    override fun requestBackgroundAccess() {
+        val s = manager.authorizationStatus
+        if (s == kCLAuthorizationStatusAuthorizedWhenInUse || s == kCLAuthorizationStatusNotDetermined) {
+            manager.requestAlwaysAuthorization()
+        }
     }
 
     override suspend fun current(): LocationResult {
@@ -65,6 +78,8 @@ private class IosLocationProvider : LocationProvider {
         if (status != kCLAuthorizationStatusAuthorizedWhenInUse && status != kCLAuthorizationStatusAuthorizedAlways) {
             return LocationResult.Denied
         }
+        // Im Hintergrund (App vom Adapter geweckt) darf die Ortung nur mit diesem Schalter laufen
+        if (backgroundModeEnabled) manager.allowsBackgroundLocationUpdates = true
         return withTimeoutOrNull(15_000) {
             suspendCancellableCoroutine<LocationResult> { cont ->
                 onLocation = { if (cont.isActive) cont.resume(it) }

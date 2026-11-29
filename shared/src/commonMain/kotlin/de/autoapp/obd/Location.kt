@@ -13,6 +13,9 @@ sealed interface LocationResult {
 interface LocationProvider {
     /** Holt die aktuelle Position des Handys (fragt bei Bedarf nach der Erlaubnis). */
     suspend fun current(): LocationResult
+
+    /** Um den Standort auch im Hintergrund bitten (Parkplatz beim Aussteigen). Nicht überall nötig. */
+    fun requestBackgroundAccess() {}
 }
 
 @Composable

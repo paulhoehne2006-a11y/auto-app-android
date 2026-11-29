@@ -98,6 +98,8 @@ data class AppData(
     val deleted: List<String> = emptyList(),
     /** Letzte Änderung an Profil, Kilometerstand und Tankerkönig-Schlüssel (ms). */
     val settingsUpdatedAt: Long = 0,
+    /** Letzter vom Adapter gelesener Zustand (Tank, Batterie, Fehler …). */
+    val vehicle: VehicleStatus? = null,
 )
 
 fun today(): LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault())
@@ -129,6 +131,9 @@ class AppStore(
 
     /** Wo die Daten liegen (für die Einstellungen). */
     val storageLocation: String? get() = storage?.path?.toString()
+
+    /** Datenordner auf dem Gerät (für gerätebezogene Dateien wie den gemerkten Adapter). */
+    val dataDir: String? get() = storage?.directory
 
     private val _data = MutableStateFlow(initial ?: loadOrSample())
     val data: StateFlow<AppData> = _data.asStateFlow()
@@ -215,6 +220,25 @@ class AppStore(
 
     fun setParking(parking: Parking?) = _data.update { it.copy(parking = parking) }
 
+    /**
+     * Neue Werte vom Adapter übernehmen. Kilometerstand nur, wenn er größer ist als der bisherige,
+     * Tankinhalt aus dem Füllstand und der Tankgröße im Profil. Echte Werte ersetzen die Beispieldaten.
+     */
+    fun updateVehicle(status: VehicleStatus) {
+        if (_data.value.isSample) clearSampleData()
+        _data.update { d ->
+            val km = status.odometerKm?.takeIf { it > (d.odometerKm ?: 0) }
+            val pct = status.fuelLevelPct
+            d.copy(
+                vehicle = d.vehicle?.updatedWith(status) ?: status,
+                odometerKm = km ?: d.odometerKm,
+                settingsUpdatedAt = if (km != null) stamp() else d.settingsUpdatedAt,
+                fuelLiters = if (pct != null) pct * d.profile.tankCapacityL / 100 else d.fuelLiters,
+                fuelUpdated = if (pct != null) status.time else d.fuelUpdated,
+            )
+        }
+    }
+
     fun setTankerkoenigKey(key: String) = _data.update { it.copy(tankerkoenigKey = key.trim(), settingsUpdatedAt = stamp()) }
 
     /**
@@ -281,6 +305,7 @@ class AppStore(
         AppData(
             profile = it.profile, darkMode = it.darkMode, tankerkoenigKey = it.tankerkoenigKey, isSample = false,
             invoices = it.invoices, parts = it.parts, deleted = it.deleted, settingsUpdatedAt = it.settingsUpdatedAt,
+            vehicle = it.vehicle,
         )
     }
 

@@ -166,15 +166,16 @@ fun StartScreen(
             }
         }
 
-        // 4. Status-Chips
+        // 4. Status-Chips: live vom Adapter, sonst der zuletzt gelesene Stand
         val connected = obd.conn == ConnState.CONNECTED
-        val dtcs = obd.dtcs
+        val saved = data.vehicle
+        val dtcs = obd.dtcs.takeIf { connected } ?: saved?.dtcs
         val (errText, errDot) = when {
-            connected && dtcs != null && dtcs.isEmpty() -> "Keine Fehler" to c.ok
-            connected && dtcs != null -> "${dtcs.size} Fehler" to c.warn
+            dtcs != null && dtcs.isEmpty() -> "Keine Fehler" to c.ok
+            dtcs != null -> "${dtcs.size} Fehler" to c.warn
             else -> "Fehler: unbekannt" to c.muted
         }
-        val volts = obd.batteryVolts
+        val volts = obd.batteryVolts.takeIf { connected } ?: saved?.batteryVolts
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatusChip(errText, errDot, Modifier.weight(1f), onClick = onOpenAdapter)
             if (volts != null) {
@@ -183,6 +184,16 @@ fun StartScreen(
                 StatusChip("Batterie: unbekannt", c.muted, Modifier.weight(1f), onClick = onOpenAdapter)
             }
         }
+        val adapterLine = listOfNotNull(
+            when (obd.conn) {
+                ConnState.CONNECTED -> if (obd.ecuOnline) "Adapter verbunden · Zündung an" else "Adapter verbunden · Zündung aus"
+                ConnState.CONNECTING -> "Verbinde mit dem Adapter …"
+                ConnState.WAITING -> "Wartet auf den Adapter im Auto"
+                else -> null
+            },
+            saved?.takeIf { !connected }?.let { "Werte vom Adapter ${ageText(it.time)}" },
+        ).joinToString(" · ")
+        if (adapterLine.isNotEmpty()) Text(adapterLine, color = c.muted, fontSize = 12.sp)
 
         // 5. Nächste Erinnerung
         val next = data.reminders.minByOrNull { it.due }

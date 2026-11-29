@@ -60,3 +60,6 @@ class SerialDiscovery : AdapterDiscovery {
 actual fun platformDiscovery(): AdapterDiscovery? = SerialDiscovery()
 
 actual fun applySystemBarStyle(dark: Boolean) { /* Desktop: keine Statusleiste */ }
+
+actual fun reconnectTransport(adapter: RememberedAdapter): ObdTransport? =
+    if (adapter.kind == AdapterKind.SERIAL) SerialTransport(adapter.id) else null

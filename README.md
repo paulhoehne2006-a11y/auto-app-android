@@ -100,6 +100,20 @@ Tests:
 - **WLAN-Adapter:** meist Netzwerk „VLINK“, Adresse `192.168.0.10`, Port `35000`. Die Werte trägt man im Dialog „WLAN-Adapter“ ein.
 - **Demo-Modus:** alle Werte sind Beispielwerte und keine echten Daten aus dem Auto.
 
+### Adapter dauerhaft im Auto
+
+Nach der ersten Verbindung merkt sich die App den Adapter (Datei `adapter.json` im Datenordner, nur auf diesem Gerät).
+Mit „Automatisch verbinden“ (Adapter & Diagnose → „Adapter im Auto“) passiert dann von selbst:
+
+- **Auto an:** Die App verbindet sich und liest Batteriespannung, Tankfüllstand, Kühlwasser, Fehlercodes und – falls
+  das Auto PID A6 meldet – den Kilometerstand. Tankinhalt und Kilometerstand auf der Startseite werden übernommen,
+  der Stand wird mit dem Konto abgeglichen. Alles nur lesend.
+- **Zündung aus oder Adapter weg:** Die App merkt sich den Parkplatz und die letzten Werte.
+- **iPhone:** Funktioniert auch im Hintergrund (Bluetooth-LE-Hintergrundmodus, der Verbindungswunsch liegt bei iOS).
+  Die App dafür nicht wegwischen, und beim Standort „Immer erlauben“ wählen. Hat iOS die App nach langer Zeit selbst
+  beendet, verbindet sie sich erst beim nächsten Öffnen wieder.
+- **Adapter:** Nur Bluetooth LE oder WLAN, am besten mit automatischem Schlafmodus, damit er die Autobatterie nicht leert.
+
 ## Konto & Sync (Supabase)
 
 Mit einem Konto haben alle Geräte denselben Stand, inklusive Rechnungen und ABE-Scans. Ohne Einrichtung läuft die App wie bisher nur lokal.

@@ -4,6 +4,7 @@ import de.autoapp.obd.ConnState
 import de.autoapp.obd.ObdController
 import de.autoapp.obd.ObdPids
 import de.autoapp.obd.ObdUiState
+import de.autoapp.obd.RememberedAdapter
 import de.autoapp.obd.platformHint
 import androidx.compose.foundation.layout.imePadding
 
@@ -37,6 +38,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -67,6 +69,7 @@ fun AdapterScreen(controller: ObdController, state: ObdUiState, onBack: () -> Un
     ) {
         ScreenHeader("Adapter & Diagnose", "OBD2 · nur lesend", onBack = onBack)
         ConnectionCard(state, controller)
+        state.remembered?.let { CarAdapterCard(it, state, controller) }
         if (state.conn == ConnState.CONNECTED) {
             LiveCard(state, controller)
             DiagnosisCard(state, controller)
@@ -107,6 +110,7 @@ private fun ConnectionCard(state: ObdUiState, c: ObdController) {
     ObdCard("Adapter", trailing = {
         val (color, label) = when (state.conn) {
             ConnState.IDLE -> C.muted to "getrennt"
+            ConnState.WAITING -> C.accent to "wartet auf Adapter"
             ConnState.CONNECTING -> C.warn to "verbinde …"
             ConnState.CONNECTED -> C.ok to "verbunden"
             ConnState.ERROR -> C.bad to "Fehler"
@@ -115,9 +119,22 @@ private fun ConnectionCard(state: ObdUiState, c: ObdController) {
             StatusDot(color); Spacer(Modifier.width(6.dp)); Text(label, color = C.muted, fontSize = 13.sp)
         }
     }) {
-        if (state.conn == ConnState.CONNECTED || state.conn == ConnState.CONNECTING) {
+        if (state.conn == ConnState.WAITING) {
+            Text(state.adapterLabel, color = C.text)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = C.accent)
+                Spacer(Modifier.width(8.dp))
+                Text("Verbindet sich von selbst, sobald das Auto an ist – auch wenn die App im Hintergrund ist.",
+                    color = C.muted, fontSize = 13.sp)
+            }
+            OutlinedButton(onClick = c::disconnect) { Text("Nicht mehr warten", color = C.text) }
+        } else if (state.conn == ConnState.CONNECTED || state.conn == ConnState.CONNECTING) {
             Text(state.adapterLabel, color = C.text)
             if (state.elmVersion.isNotEmpty()) Text("${state.elmVersion} · ${state.protocol}", color = C.muted, fontSize = 13.sp)
+            if (state.conn == ConnState.CONNECTED) {
+                Text(if (state.ecuOnline) "Zündung an – Werte werden gelesen" else "Zündung aus – nur Batteriespannung",
+                    color = C.muted, fontSize = 13.sp)
+            }
             if (state.conn == ConnState.CONNECTING) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = C.accent)
@@ -248,6 +265,35 @@ private fun ConsoleCard(state: ObdUiState, c: ObdController) {
         ) {
             if (state.log.isEmpty()) Text("Noch keine Kommunikation", color = C.muted, fontSize = 12.sp)
             state.log.forEach { Text(it, color = C.muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace) }
+        }
+    }
+}
+
+/** Der Adapter, der im Auto steckt: automatisch verbinden oder vergessen. */
+@Composable
+private fun CarAdapterCard(adapter: RememberedAdapter, state: ObdUiState, c: ObdController) {
+    val C = colors()
+    ObdCard("Adapter im Auto") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(adapter.name, color = C.text, fontWeight = FontWeight.SemiBold)
+                Text("Automatisch verbinden", color = C.muted, fontSize = 13.sp)
+            }
+            Switch(checked = adapter.auto, onCheckedChange = c::setAutoConnect)
+        }
+        Text(
+            if (adapter.auto) "Sobald das Auto an ist, verbindet sich die App und liest Batterie, Tank, Kühlwasser, " +
+                "Fehlercodes und – falls das Auto ihn meldet – den Kilometerstand. Beim Abstellen merkt sie sich den Parkplatz. " +
+                "Dafür die App nicht wegwischen und beim Standort „Immer erlauben“ wählen."
+            else "Die App verbindet sich nur, wenn du oben auf Verbinden tippst.",
+            color = C.muted, fontSize = 13.sp,
+        )
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (adapter.auto && (state.conn == ConnState.IDLE || state.conn == ConnState.ERROR)) {
+                Button(onClick = c::startAuto) { Text("Jetzt verbinden") }
+            }
+            OutlinedButton(onClick = c::forgetAdapter) { Text("Vergessen", color = C.text) }
         }
     }
 }

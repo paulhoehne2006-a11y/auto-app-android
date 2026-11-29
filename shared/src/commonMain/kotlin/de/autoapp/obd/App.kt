@@ -67,8 +67,8 @@ private enum class Overlay { SETTINGS, ADAPTER }
 fun App() {
     remember { trace("App: Komposition beginnt") }
     val scope = rememberCoroutineScope()
-    val obd = remember { ObdController(scope).also { trace("ObdController ok") } }
     val store = remember { AppStore().also { trace("AppStore ok (Sync eingerichtet: ${it.sync.state.value.configured})") } }
+    val obd = remember { ObdController(scope, store.dataDir).also { trace("ObdController ok") } }
     val data by store.data.collectAsState()
     val obdState by obd.state.collectAsState()
     var tab by remember { mutableStateOf(Tab.START) }
@@ -78,22 +78,26 @@ fun App() {
 
     LaunchedEffect(data.darkMode) { applySystemBarStyle(data.darkMode) }
 
-    // Parkplatz automatisch merken, wenn eine echte Adapter-Verbindung endet (nicht im Demo-Modus)
+    // Werte vom Adapter übernehmen und beim Abstellen den Parkplatz merken – auch im Hintergrund
     val locationProvider = rememberLocationProvider().also { remember { trace("Ortung ok") } }
     LaunchedEffect(obd, store) {
-        var wasReal = false
-        obd.state.collect { st ->
-            if (st.conn == ConnState.CONNECTED) {
-                wasReal = !st.adapterLabel.startsWith("Demo")
-            } else if (st.conn != ConnState.CONNECTING && wasReal) {
-                wasReal = false
-                val r = locationProvider.current()
-                if (r is LocationResult.Ok) {
-                    store.setParking(Parking(now(), r.lat, r.lon, note = "Automatisch beim Trennen vom Adapter"))
+        obd.events.collect { ev ->
+            withBackgroundTime("Fahrzeugdaten speichern") {
+                when (ev) {
+                    is ObdEvent.Snapshot -> store.updateVehicle(ev.status)
+                    is ObdEvent.Parked -> {
+                        store.updateVehicle(ev.status)
+                        val r = locationProvider.current()
+                        if (r is LocationResult.Ok) store.setParking(Parking(now(), r.lat, r.lon, note = ev.note))
+                    }
                 }
+                store.sync.syncNow()
             }
         }
     }
+    // Wer den Adapter dauerhaft nutzt, braucht den Standort auch mit dem Handy in der Tasche
+    val autoConnect = obdState.remembered?.auto == true
+    LaunchedEffect(autoConnect) { if (autoConnect) locationProvider.requestBackgroundAccess() }
 
     AppTheme(dark = data.darkMode) {
         val c = colors()

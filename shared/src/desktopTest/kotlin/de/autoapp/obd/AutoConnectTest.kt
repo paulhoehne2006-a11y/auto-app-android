@@ -1,0 +1,121 @@
+package de.autoapp.obd
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** Simuliertes Auto mit Adapter: Zündung an/aus, Adapter kann „verschwinden“. */
+private class FakeCar : ObdTransport {
+    override val description = "Test-Adapter"
+    @Volatile var ignition = true
+    val gone = CompletableDeferred<Unit>()
+    val commands = mutableListOf<String>()
+    private val out = Channel<ByteArray>(Channel.UNLIMITED)
+
+    override suspend fun open() {}
+    override val incoming: Flow<ByteArray> = out.consumeAsFlow()
+    override suspend fun awaitClosed() = gone.await()
+    override suspend fun close() { out.close() }
+
+    override suspend fun write(data: ByteArray) {
+        val cmd = data.decodeToString().trim()
+        synchronized(commands) { commands += cmd }
+        val reply = when {
+            cmd == "ATZ" -> "ELM327 v1.5"
+            cmd == "ATRV" -> if (ignition) "14.2V" else "12.5V"
+            cmd.startsWith("AT") -> "OK"
+            !ignition -> "NO DATA"
+            cmd == "0100" -> "41 00 08 10 00 01" // 05, 0C, weiter bei 20
+            cmd == "0120" -> "41 20 00 02 00 01" // 2F, weiter bei 40
+            cmd == "0140" -> "41 40 00 00 00 01"
+            cmd == "0160" -> "41 60 00 00 00 01"
+            cmd == "0180" -> "41 80 00 00 00 01"
+            cmd == "01A0" -> "41 A0 04 00 00 00" // A6 Kilometerstand
+            cmd == "0105" -> "41 05 7A" // 82 °C
+            cmd == "010C" -> "41 0C 0B B8"
+            cmd == "012F" -> "41 2F 80" // 50,2 %
+            cmd == "01A6" -> "41 A6 00 1E 84 80" // 200 000 km
+            cmd == "0101" -> "41 01 00 00 00 00"
+            cmd == "03" -> "43 00"
+            else -> "NO DATA"
+        }
+        out.send("$reply\r\r>".encodeToByteArray())
+    }
+}
+
+class AutoConnectTest {
+    private fun withController(block: suspend (ObdController, FakeCar, MutableList<ObdEvent>) -> Unit) = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)) // wie der Hauptthread
+        val obd = ObdController(scope)
+        val car = FakeCar()
+        val events = mutableListOf<ObdEvent>()
+        scope.launch { obd.events.collect { synchronized(events) { events += it } } }
+        obd.connect(DiscoveredAdapter("AA:BB", "vLinker Test", AdapterKind.BLE, null) { car })
+        try {
+            block(obd, car, events)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private suspend fun waitFor(what: String, cond: () -> Boolean) {
+        withTimeout(10_000) { while (!cond()) delay(20) }
+        assertTrue(cond(), what)
+    }
+
+    @Test
+    fun beimVerbindenWerdenDieWerteGelesenUndDerAdapterGemerkt() = withController { obd, _, events ->
+        waitFor("Snapshot") { synchronized(events) { events.any { it is ObdEvent.Snapshot } } }
+        val s = synchronized(events) { events.filterIsInstance<ObdEvent.Snapshot>().first().status }
+        assertEquals(14.2, s.batteryVolts)
+        assertEquals(82.0, s.coolantC)
+        assertEquals(200_000, s.odometerKm)
+        assertEquals(50.2, s.fuelLevelPct!!, 0.1)
+        assertEquals(emptyList(), s.dtcs)
+        assertEquals("AA:BB", obd.state.value.remembered?.id)
+        assertTrue(obd.state.value.ecuOnline)
+    }
+
+    @Test
+    fun adapterWegNachDerFahrtMerktDenParkplatz() = withController { obd, car, events ->
+        waitFor("verbunden") { obd.state.value.conn == ConnState.CONNECTED }
+        obd.setAutoConnect(false) // im Test nicht neu warten
+        car.gone.complete(Unit)
+        waitFor("Parkplatz") { synchronized(events) { events.any { it is ObdEvent.Parked } } }
+        val p = synchronized(events) { events.filterIsInstance<ObdEvent.Parked>().single() }
+        assertTrue(p.note.contains("Trennen"))
+        assertEquals(50.2, p.status.fuelLevelPct!!, 0.1)
+        waitFor("getrennt") { obd.state.value.conn == ConnState.IDLE }
+    }
+
+    @Test
+    fun zuendungAusWirdAlsAbstellenErkannt() = withController { obd, car, events ->
+        waitFor("Live-Werte") { obd.state.value.live.any { it.value != null } }
+        car.ignition = false
+        waitFor("Abstellen") { synchronized(events) { events.any { it is ObdEvent.Parked } } }
+        val p = synchronized(events) { events.filterIsInstance<ObdEvent.Parked>().single() }
+        assertTrue(p.note.contains("Abstellen"))
+        assertEquals(false, obd.state.value.ecuOnline)
+        assertEquals(ConnState.CONNECTED, obd.state.value.conn)
+    }
+
+    @Test
+    fun nurLesendeBefehleGehenAnsAuto() = withController { obd, car, _ ->
+        waitFor("Live-Werte") { obd.state.value.live.any { it.value != null } }
+        val sent = synchronized(car.commands) { car.commands.toList() }
+        sent.forEach { ReadOnlyGuard.check(it) }
+        assertTrue(sent.none { it == "04" || it.startsWith("14") })
+    }
+}

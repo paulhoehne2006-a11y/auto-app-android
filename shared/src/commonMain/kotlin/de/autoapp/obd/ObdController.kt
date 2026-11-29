@@ -1,18 +1,35 @@
 package de.autoapp.obd
 
+import de.autoapp.obd.data.VehicleStatus
+import de.autoapp.obd.data.now
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.LocalDateTime
+import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
-enum class ConnState { IDLE, CONNECTING, CONNECTED, ERROR }
+/** WAITING = gemerkter Adapter ist noch nicht erreichbar (Auto aus), die App wartet auf ihn. */
+enum class ConnState { IDLE, WAITING, CONNECTING, CONNECTED, ERROR }
 
 data class LiveValue(val pid: Pid, val value: Double?, val supported: Boolean)
 
@@ -31,21 +48,57 @@ data class ObdUiState(
     val milOn: Boolean? = null,
     val vin: String? = null,
     val log: List<String> = emptyList(),
+    /** Das Steuergerät antwortet (Zündung an). */
+    val ecuOnline: Boolean = false,
+    /** Der Adapter, der im Auto steckt (nur auf diesem Gerät). */
+    val remembered: RememberedAdapter? = null,
 )
 
-/** Steuert Suche, Verbindung und das zyklische Auslesen. Plattformunabhängig. */
-class ObdController(private val scope: CoroutineScope) {
-    private val _state = MutableStateFlow(ObdUiState())
+/** Was die App aus der Verbindung übernehmen soll. Kommt nie aus dem Demo-Modus. */
+sealed interface ObdEvent {
+    /** Neue Werte vom Auto. */
+    data class Snapshot(val status: VehicleStatus) : ObdEvent
+    /** Auto abgestellt oder Adapter weg, nachdem gefahren wurde: Parkplatz merken. */
+    data class Parked(val status: VehicleStatus, val note: String) : ObdEvent
+}
+
+/**
+ * Steuert Suche, Verbindung und das Auslesen. Plattformunabhängig.
+ * Ein gemerkter Adapter wird automatisch verbunden, sobald er erreichbar ist (Auto an),
+ * und nach jedem Verbindungsende wieder erwartet. Beim Verbinden werden Batterie, Tank,
+ * Kühlwasser, Kilometerstand (falls das Auto ihn meldet) und Fehlercodes gelesen – nur lesend.
+ */
+class ObdController(private val scope: CoroutineScope, dataDir: String? = null) {
+    private val memory = AdapterMemory(dataDir)
+    private val _state = MutableStateFlow(ObdUiState(remembered = memory.load()))
     val state: StateFlow<ObdUiState> = _state.asStateFlow()
+
+    private val _events = Channel<ObdEvent>(Channel.UNLIMITED)
+    val events: Flow<ObdEvent> = _events.receiveAsFlow()
 
     val discovery: AdapterDiscovery? = platformDiscovery()
 
     private var elm: Elm327? = null
     private var scanJob: Job? = null
-    private var pollJob: Job? = null
+    private var sessionJob: Job? = null
     private var supported: Set<Int> = emptySet()
+    /** Schalter „Pause/Start“ der Live-Werte. */
+    private var pollWanted = true
+    /** Seit dem letzten Abstellen hat das Steuergerät geantwortet. */
+    private var drove = false
+    /** Letzte gültige Werte, auch wenn das Steuergerät inzwischen schweigt. */
+    private val lastGood = mutableMapOf<Pid, Double>()
+    private var lastEcuTime: LocalDateTime? = null
+    /** Aktuelle Verbindung ist ein echter Adapter (kein Demo-Modus). */
+    private var currentReal = false
+
+    init {
+        startAuto()
+    }
 
     private fun log(line: String) = _state.update { it.copy(log = (it.log + line).takeLast(200)) }
+
+    // ---------- Suche ----------
 
     fun startScan() {
         val d = discovery ?: return
@@ -77,45 +130,252 @@ class ObdController(private val scope: CoroutineScope) {
         _state.update { it.copy(scanning = false) }
     }
 
-    fun connectDemo() = connect(DemoTransport())
-    fun connectWifi(host: String, port: Int) = connect(TcpTransport(host, port))
+    // ---------- Verbinden ----------
+
+    fun connectDemo() = startSession(DemoTransport(), null)
+
+    fun connectWifi(host: String, port: Int) =
+        startSession(TcpTransport(host, port), RememberedAdapter(AdapterKind.WIFI, "$host:$port", "WLAN-Adapter", host, port))
+
     fun connect(adapter: DiscoveredAdapter) {
         stopScan()
-        connect(adapter.createTransport())
+        startSession(adapter.createTransport(), RememberedAdapter(adapter.kind, adapter.id, adapter.name))
     }
 
-    private fun connect(transport: ObdTransport) {
-        scope.launch {
-            disconnectInternal()
-            _state.update {
-                it.copy(conn = ConnState.CONNECTING, adapterLabel = transport.description, error = null,
-                    dtcs = null, milOn = null, vin = null, batteryVolts = null, live = emptyList())
-            }
-            val e = Elm327(transport, scope).also { it.log = ::log }
-            try {
-                e.open()
-                elm = e
-                val (version, protocol) = e.initialize()
-                supported = readSupportedPids(e)
-                _state.update {
-                    it.copy(conn = ConnState.CONNECTED, elmVersion = version, protocol = protocol,
-                        live = ObdPids.LIVE.map { p -> LiveValue(p, null, supported.isEmpty() || p.code in supported) })
+    /** Auf den gemerkten Adapter warten und verbinden, sobald er da ist (läuft auch im Hintergrund weiter). */
+    fun startAuto() {
+        if (_state.value.remembered?.auto != true) return
+        if (sessionJob?.isActive == true) return
+        startSession(null, null)
+    }
+
+    fun setAutoConnect(on: Boolean) {
+        val r = _state.value.remembered?.copy(auto = on) ?: return
+        memory.save(r)
+        _state.update { it.copy(remembered = r) }
+        if (on) startAuto() else if (_state.value.conn == ConnState.WAITING) disconnect()
+    }
+
+    /** Adapter vergessen. Eine laufende Verbindung bleibt bestehen, danach wird nicht mehr gewartet. */
+    fun forgetAdapter() {
+        memory.save(null)
+        _state.update { it.copy(remembered = null) }
+        if (_state.value.conn == ConnState.WAITING) disconnect()
+    }
+
+    /** Trennen. Das automatische Verbinden ruht bis zum nächsten App-Start. */
+    fun disconnect() {
+        val job = sessionJob ?: return
+        scope.launch { job.cancelAndJoin() }
+    }
+
+    private fun rememberAdapter(a: RememberedAdapter) {
+        val old = _state.value.remembered
+        val r = if (old != null && old.id == a.id) a.copy(auto = old.auto) else a
+        memory.save(r)
+        _state.update { it.copy(remembered = r) }
+    }
+
+    private enum class End { FAILED, LOST }
+
+    /**
+     * Einmal mit [manual] verbinden (falls angegeben), danach, solange „automatisch“ an ist,
+     * immer wieder auf den gemerkten Adapter warten.
+     */
+    private fun startSession(manual: ObdTransport?, toRemember: RememberedAdapter?) {
+        val previous = sessionJob
+        sessionJob = scope.launch {
+            previous?.cancelAndJoin()
+            var next = manual
+            var remember = toRemember
+            while (true) {
+                val auto = _state.value.remembered?.takeIf { it.auto }
+                val t = next ?: auto?.let { transportFor(it) }
+                if (t == null) {
+                    if (auto == null) break
+                    // Adapter gerade nicht zu finden (z. B. Bluetooth aus): später nochmal
+                    _state.update { it.copy(conn = ConnState.WAITING, adapterLabel = auto.name) }
+                    delay(30_000)
+                    continue
                 }
-                startPolling()
-            } catch (ex: CancellationException) {
-                throw ex
-            } catch (ex: Throwable) {
-                e.close()
-                elm = null
-                _state.update { it.copy(conn = ConnState.ERROR, error = ex.message ?: ex.toString()) }
+                val end = runConnection(t, waiting = next == null, toRemember = remember)
+                next = null
+                remember = null
+                if (t is DemoTransport || _state.value.remembered?.auto != true) break
+                delay(if (end == End.FAILED) 20_000 else 3_000)
             }
         }
     }
 
+    private suspend fun transportFor(r: RememberedAdapter): ObdTransport? = when (r.kind) {
+        AdapterKind.WIFI -> TcpTransport(r.host, r.port)
+        AdapterKind.DEMO -> null
+        else -> runCatching { reconnectTransport(r) }.getOrNull() ?: findByScan(r)
+    }
+
+    private suspend fun findByScan(r: RememberedAdapter): ObdTransport? {
+        val d = discovery ?: return null
+        return runCatching { withTimeoutOrNull(20_000) { d.scan().first { it.id == r.id } } }.getOrNull()?.createTransport()
+    }
+
+    private suspend fun runConnection(t: ObdTransport, waiting: Boolean, toRemember: RememberedAdapter?): End {
+        val real = t !is DemoTransport
+        currentReal = real
+        _state.update {
+            it.copy(conn = if (waiting) ConnState.WAITING else ConnState.CONNECTING, adapterLabel = t.description, error = null,
+                elmVersion = "", protocol = "", dtcs = null, milOn = null, vin = null, batteryVolts = null,
+                live = emptyList(), ecuOnline = false)
+        }
+        lastGood.clear()
+        val e = Elm327(t, scope).also { it.log = ::log }
+        var connected = false
+        try {
+            // Bluetooth LE auf dem iPhone: wartet hier, bis der Adapter aufwacht
+            e.open()
+            elm = e
+            _state.update { it.copy(conn = ConnState.CONNECTING) }
+            withBackgroundTime("Fahrzeugdaten lesen") {
+                val (version, protocol) = e.initialize()
+                supported = readSupportedPids(e)
+                val online = supported.isNotEmpty()
+                if (online) { drove = true; lastEcuTime = now() }
+                _state.update {
+                    it.copy(conn = ConnState.CONNECTED, elmVersion = version, protocol = protocol, ecuOnline = online,
+                        live = ObdPids.LIVE.map { p -> LiveValue(p, null, !online || p.code in supported) })
+                }
+                connected = true
+                if (real && toRemember != null) rememberAdapter(toRemember)
+                val snap = readSnapshot(e, full = true)
+                if (real) _events.trySend(ObdEvent.Snapshot(snap))
+            }
+            coroutineScope {
+                val lost = CompletableDeferred<Unit>()
+                launch { t.awaitClosed(); lost.complete(Unit) }
+                launch { e.readerJob?.join(); lost.complete(Unit) }
+                launch { workLoop(e, real); lost.complete(Unit) }
+                lost.await()
+                coroutineContext.cancelChildren()
+            }
+            log("Verbindung zum Adapter beendet")
+            return End.LOST
+        } catch (ex: CancellationException) {
+            throw ex
+        } catch (ex: Throwable) {
+            if (!connected) {
+                _state.update { it.copy(conn = ConnState.ERROR, error = ex.message ?: ex.toString()) }
+                return End.FAILED
+            }
+            return End.LOST
+        } finally {
+            elm = null
+            withContext(NonCancellable) { e.close() }
+            if (connected && real) {
+                val last = statusFromLive()
+                if (drove) {
+                    drove = false
+                    _events.trySend(ObdEvent.Parked(last, "Automatisch beim Trennen vom Adapter"))
+                } else {
+                    _events.trySend(ObdEvent.Snapshot(last))
+                }
+            }
+            _state.update {
+                if (it.conn == ConnState.ERROR) it.copy(polling = false, ecuOnline = false)
+                else it.copy(conn = ConnState.IDLE, polling = false, ecuOnline = false)
+            }
+        }
+    }
+
+    /**
+     * Solange verbunden: im Vordergrund Live-Werte abfragen, im Hintergrund nichts senden
+     * (spart Akku im Handy und im Auto). Kehrt zurück, wenn der Adapter nicht mehr antwortet.
+     */
+    private suspend fun workLoop(e: Elm327, real: Boolean) {
+        val clock = TimeSource.Monotonic
+        var failures = 0
+        var silentCycles = 0
+        var lastProbe = clock.markNow()
+        var lastSave = clock.markNow()
+        while (true) {
+            if (!appInForeground.value) {
+                _state.update { it.copy(polling = false) }
+                appInForeground.first { it }
+                // Zurück in der App: frische Werte holen
+                val snap = readSnapshot(e, full = false)
+                if (real) _events.trySend(ObdEvent.Snapshot(snap))
+                lastSave = clock.markNow()
+            }
+            val online = _state.value.ecuOnline
+            _state.update { it.copy(polling = pollWanted && online) }
+            try {
+                val volts = ObdParser.voltage(e.send("ATRV"))
+                _state.update { it.copy(batteryVolts = volts ?: it.batteryVolts) }
+                if (online && pollWanted) {
+                    silentCycles = if (pollOnce(e)) 0 else silentCycles + 1
+                    if (silentCycles >= 5) {
+                        // Steuergerät schweigt: Zündung aus, Auto abgestellt
+                        silentCycles = 0
+                        _state.update { it.copy(ecuOnline = false, polling = false) }
+                        if (real && drove) _events.trySend(ObdEvent.Parked(statusFromLive(), "Automatisch beim Abstellen"))
+                        drove = false
+                    }
+                } else if (!online && lastProbe.elapsedNow() > 30.seconds) {
+                    lastProbe = clock.markNow()
+                    if (probeEcu(e)) {
+                        val snap = readSnapshot(e, full = true)
+                        if (real) _events.trySend(ObdEvent.Snapshot(snap))
+                        lastSave = clock.markNow()
+                    }
+                }
+                failures = 0
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Throwable) {
+                if (++failures >= 3) return
+            }
+            if (real && _state.value.ecuOnline && lastSave.elapsedNow() > 5.minutes) {
+                lastSave = clock.markNow()
+                _events.trySend(ObdEvent.Snapshot(statusFromLive()))
+            }
+            delay(if (pollWanted && _state.value.ecuOnline) 300 else 2_000)
+        }
+    }
+
+    /** Fragt alle Live-Werte einmal ab. true = mindestens ein Wert kam an. Wirft, wenn der Adapter nicht antwortet. */
+    private suspend fun pollOnce(e: Elm327): Boolean {
+        var any = false
+        for (lv in _state.value.live) {
+            if (!lv.supported) continue
+            val resp = e.send(lv.pid.command)
+            val data = ObdParser.mode01Data(resp, lv.pid.code)
+            val value = data?.takeIf { it.size >= lv.pid.bytes }?.let { lv.pid.formula(it) }
+            if (value != null) { any = true; lastGood[lv.pid] = value; lastEcuTime = now() }
+            _state.update { s ->
+                s.copy(live = s.live.map {
+                    if (it.pid == lv.pid) it.copy(value = value, supported = !(ObdParser.isNoData(resp) && value == null && it.value == null)) else it
+                })
+            }
+        }
+        return any
+    }
+
+    /** Prüft, ob das Steuergerät wieder antwortet (Zündung an). */
+    private suspend fun probeEcu(e: Elm327): Boolean {
+        val resp = e.send("0100", 10_000)
+        if (ObdParser.mode01Data(resp, 0x00) == null) return false
+        supported = readSupportedPids(e)
+        if (supported.isEmpty()) return false
+        drove = true
+        lastEcuTime = now()
+        _state.update {
+            it.copy(ecuOnline = true, live = ObdPids.LIVE.map { p -> LiveValue(p, null, p.code in supported) })
+        }
+        return true
+    }
+
     private suspend fun readSupportedPids(e: Elm327): Set<Int> {
         val result = mutableSetOf<Int>()
-        for (base in listOf(0x00, 0x20, 0x40)) {
-            if (base != 0 && (base) !in result) break
+        for (base in listOf(0x00, 0x20, 0x40, 0x60, 0x80, 0xA0)) {
+            if (base != 0 && base !in result) break
             val cmd = "01" + base.toString(16).uppercase().padStart(2, '0')
             val resp = runCatching { e.send(cmd, 5000) }.getOrNull() ?: break
             result += ObdParser.supportedPids(resp, base)
@@ -123,60 +383,86 @@ class ObdController(private val scope: CoroutineScope) {
         return result
     }
 
-    fun startPolling() {
-        val e = elm ?: return
-        pollJob?.cancel()
-        _state.update { it.copy(polling = true) }
-        pollJob = scope.launch {
-            while (isActive) {
-                val volts = runCatching { ObdParser.voltage(e.send("ATRV")) }.getOrNull()
-                _state.update { it.copy(batteryVolts = volts ?: it.batteryVolts) }
-                for (lv in _state.value.live) {
-                    if (!lv.supported) continue
-                    val resp = runCatching { e.send(lv.pid.command) }.getOrNull() ?: continue
-                    val data = ObdParser.mode01Data(resp, lv.pid.code)
-                    val value = data?.takeIf { it.size >= lv.pid.bytes }?.let { lv.pid.formula(it) }
-                    _state.update { s ->
-                        s.copy(live = s.live.map {
-                            if (it.pid == lv.pid) it.copy(value = value, supported = !(ObdParser.isNoData(resp) && value == null && it.value == null)) else it
-                        })
-                    }
-                }
-                delay(300)
+    private suspend fun readPid(e: Elm327, p: Pid): Double? {
+        if (p.code !in supported) return null
+        val resp = runCatching { e.send(p.command) }.getOrNull() ?: return null
+        return ObdParser.mode01Data(resp, p.code)?.takeIf { it.size >= p.bytes }?.let { p.formula(it) }
+    }
+
+    /** Batterie, Tank, Kühlwasser, Kilometerstand; mit [full] auch Fehlercodes und Fahrgestellnummer. */
+    private suspend fun readSnapshot(e: Elm327, full: Boolean): VehicleStatus {
+        runCatching { ObdParser.voltage(e.send("ATRV")) }.getOrNull()?.let { v -> _state.update { it.copy(batteryVolts = v) } }
+        if (_state.value.ecuOnline) {
+            for (p in listOf(ObdPids.FUEL_LEVEL, ObdPids.COOLANT, ObdPids.ODOMETER)) {
+                readPid(e, p)?.let { lastGood[p] = it; lastEcuTime = now() }
+            }
+            if (full) {
+                runCatching { readDtcsNow(e) }
+                if (_state.value.vin == null) runCatching { readVinNow(e) }
             }
         }
+        return statusFromLive()
+    }
+
+    private fun statusFromLive(): VehicleStatus {
+        val s = _state.value
+        return VehicleStatus(
+            time = now(),
+            batteryVolts = s.batteryVolts,
+            fuelLevelPct = lastGood[ObdPids.FUEL_LEVEL],
+            coolantC = lastGood[ObdPids.COOLANT],
+            odometerKm = lastGood[ObdPids.ODOMETER]?.roundToInt(),
+            dtcs = s.dtcs,
+            milOn = s.milOn,
+            vin = s.vin?.takeIf { it != VIN_UNAVAILABLE },
+            ecuTime = lastEcuTime,
+            adapter = s.remembered?.name ?: s.adapterLabel,
+        )
+    }
+
+    // ---------- Einzelne Abfragen ----------
+
+    fun startPolling() {
+        pollWanted = true
+        _state.update { it.copy(polling = it.conn == ConnState.CONNECTED && it.ecuOnline) }
     }
 
     fun stopPolling() {
-        pollJob?.cancel()
+        pollWanted = false
         _state.update { it.copy(polling = false) }
     }
 
     /** Liest Fehlercodes (Mode 03) und MIL-Status (0101). Löscht nichts. */
     fun readDtcs() = withElm { e ->
+        readDtcsNow(e)
+        if (currentReal) _events.trySend(ObdEvent.Snapshot(statusFromLive()))
+    }
+
+    private suspend fun readDtcsNow(e: Elm327) {
         val status = ObdParser.mode01Data(e.send("0101"), 0x01)
         val mil = status?.getOrNull(0)?.let { it and 0x80 != 0 }
         val codes = ObdParser.dtcs(e.send("03", 5000), 0x43)
         _state.update { it.copy(dtcs = codes, milOn = mil) }
     }
 
-    fun readVin() = withElm { e ->
+    fun readVin() = withElm(::readVinNow)
+
+    private suspend fun readVinNow(e: Elm327) {
         val bytes = ObdParser.hexBytes(e.send("0902", 5000))
         val idx = bytes.indexOf(0x49)
         val vin = if (idx >= 0 && bytes.size > idx + 3) {
             bytes.copyOfRange(idx + 3, bytes.size).filter { it in 0x30..0x5A }.map { it.toChar() }.joinToString("")
         } else ""
-        _state.update { it.copy(vin = vin.ifEmpty { "nicht verfügbar" }) }
+        _state.update { it.copy(vin = vin.ifEmpty { VIN_UNAVAILABLE }) }
     }
 
     /** Freier Befehl für Tests, läuft ebenfalls durch den Nur-Lesen-Filter. */
     fun sendRaw(command: String) = withElm { e -> e.send(command, 5000) }
 
+    /** Befehle laufen über die Sperre im [Elm327] nacheinander, auch neben den Live-Werten. */
     private fun withElm(block: suspend (Elm327) -> Unit) {
         val e = elm ?: run { _state.update { it.copy(error = "Nicht verbunden") }; return }
         scope.launch {
-            val wasPolling = _state.value.polling
-            if (wasPolling) { pollJob?.cancel(); pollJob = null }
             try {
                 block(e)
                 _state.update { it.copy(error = null) }
@@ -185,21 +471,13 @@ class ObdController(private val scope: CoroutineScope) {
             } catch (ex: Throwable) {
                 log("⚠ ${ex.message}")
                 _state.update { it.copy(error = ex.message) }
-            } finally {
-                if (wasPolling) startPolling()
             }
         }
     }
 
-    fun disconnect() {
-        scope.launch { disconnectInternal() }
-    }
-
-    private suspend fun disconnectInternal() {
-        pollJob?.cancel(); pollJob = null
-        elm?.close(); elm = null
-        _state.update { it.copy(conn = ConnState.IDLE, polling = false) }
-    }
-
     fun clearLog() = _state.update { it.copy(log = emptyList()) }
+
+    private companion object {
+        const val VIN_UNAVAILABLE = "nicht verfügbar"
+    }
 }

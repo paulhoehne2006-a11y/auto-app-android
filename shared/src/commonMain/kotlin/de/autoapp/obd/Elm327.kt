@@ -21,6 +21,9 @@ class Elm327(private val transport: ObdTransport, private val scope: CoroutineSc
 
     var log: (String) -> Unit = {}
 
+    /** Endet, wenn der Datenstrom des Adapters abreißt (z. B. WLAN-Verbindung zu). */
+    val readerJob: Job? get() = reader
+
     suspend fun open() {
         transport.open()
         reader = scope.launch {
