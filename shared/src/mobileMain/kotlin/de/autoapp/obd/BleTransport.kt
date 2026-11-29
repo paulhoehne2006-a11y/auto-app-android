@@ -14,6 +14,8 @@ import com.juul.kable.read
 import com.juul.kable.toIdentifier
 import com.juul.kable.write
 import com.juul.kable.writeWithoutResponse
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -62,8 +64,10 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
             s.characteristics.forEach { c -> log("  Kanal ${short(c.characteristicUuid.toString())} [${props(c)}]") }
         }
 
-        val standard = listOf("00001800", "00001801", "0000180a", "0000180f")
-        val candidates = chars.filterNot { c -> standard.any { svc(c).startsWith(it) } }
+        // Nie anfassen: Standarddienste und Firmware-Update-Dienste der Bluetooth-Chips
+        // (TI OAD f000ffc0, Nordic DFU fe59 / 00001530). Dorthin wird nichts geschrieben.
+        val excluded = listOf("00001800", "00001801", "0000180a", "0000180f", "f000ffc0", "0000fe59", "00001530")
+        val candidates = chars.filterNot { c -> excluded.any { svc(c).startsWith(it) } }
         val known = listOf(
             Triple("0000fff0", "0000fff1", "0000fff2"),
             Triple("0000ffe0", "0000ffe1", "0000ffe1"),
@@ -79,11 +83,12 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
         if (notifyChars.isEmpty()) throw ObdException("Kein Notify-Kanal gefunden – ist das ein BLE-OBD-Adapter?")
         if (writeChars.isEmpty()) throw ObdException("Kein Schreib-Kanal gefunden")
 
-        // Auf allen Notify-Kanälen mithören
+        // Auf allen Notify-Kanälen mithören und warten, bis iOS das Abo bestätigt
+        val subscribed = notifyChars.associateWith { CompletableDeferred<Unit>() }
         notifyChars.forEach { c ->
             observers += scope.launch {
-                runCatching {
-                    peripheral.observe(c).collect { data ->
+                try {
+                    peripheral.observe(c, onSubscription = { subscribed.getValue(c).complete(Unit) }).collect { data ->
                         val p = probe
                         if (p != null) {
                             log("  ← ${short(uuid(c))}: ${preview(data)}")
@@ -92,13 +97,21 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
                             bytes.trySend(data)
                         }
                     }
-                }.onFailure { log("  Kanal ${short(uuid(c))} lässt sich nicht abonnieren: ${it.message}") }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    log("  Mithören auf ${short(uuid(c))} fehlgeschlagen: ${e.message}")
+                }
             }
         }
-        delay(600) // Abos brauchen einen Moment
+        withTimeoutOrNull(5_000) { subscribed.values.forEach { it.await() } }
+        subscribed.forEach { (c, d) ->
+            log(if (d.isCompleted) "Mithören aktiv: ${short(uuid(c))}" else "⚠ Mithören auf ${short(uuid(c))} nicht bestätigt")
+        }
+        delay(300)
 
         // Kanal suchen, auf dem der Adapter antwortet (nur „ATI“ = Versionsabfrage, ändert nichts)
-        ReadOnlyGuard.check("ATI")
+        ReadOnlyGuard.check("ATI"); ReadOnlyGuard.check("ATZ")
         val p = Channel<ByteArray>(Channel.UNLIMITED)
         probe = p
         var found = false
@@ -107,12 +120,13 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
                 if (w.properties.writeWithoutResponse) add(WriteType.WithoutResponse)
                 if (w.properties.write) add(WriteType.WithResponse)
             }
-            for (t in types) {
+            for (t in types) for (cmd in listOf("ATI", "ATZ")) {
                 while (p.tryReceive().isSuccess) { /* leeren */ }
-                log("→ ATI über ${short(uuid(w))} (${if (t == WriteType.WithResponse) "mit" else "ohne"} Bestätigung)")
-                val sent = runCatching { peripheral.write(w, "ATI\r".encodeToByteArray(), t) }
+                log("→ $cmd über ${short(uuid(w))} (${if (t == WriteType.WithResponse) "mit" else "ohne"} Bestätigung)")
+                val sent = runCatching { peripheral.write(w, "$cmd\r".encodeToByteArray(), t) }
                 if (sent.isFailure) { log("  Schreiben fehlgeschlagen: ${sent.exceptionOrNull()?.message}"); continue }
-                val answer = withTimeoutOrNull(2_000) { p.receive() }
+                val answer = withTimeoutOrNull(if (cmd == "ATZ") 3_000 else 2_500) { p.receive() }
+                if (answer == null) log("  keine Antwort")
                 if (answer != null) {
                     writeChar = w
                     writeType = t
@@ -121,6 +135,13 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
                     withTimeoutOrNull(1_500) { while (true) { if (p.receive().decodeToString().contains('>')) break } }
                     break@search
                 }
+            }
+        }
+        if (!found) {
+            // Manche Module legen Antworten nur als Wert ab: lesbare Kanäle einmal auslesen
+            candidates.filter { it.properties.read }.forEach { c ->
+                val v = runCatching { peripheral.read(c) }
+                log("  Wert ${short(uuid(c))}: ${v.getOrNull()?.let(::preview) ?: "nicht lesbar (${v.exceptionOrNull()?.message})"}")
             }
         }
         probe = null

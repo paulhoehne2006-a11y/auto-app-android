@@ -1,164 +1,264 @@
 # Auto App – OBD2
 
-Kotlin-Multiplatform-App mit Compose Multiplatform für einen VW Golf 7 (Baujahr 2013, 2.0 TDI, Motor CRBC). Die App liest Werte über einen ELM327-kompatiblen OBD2-Adapter aus.
+App für einen VW Golf 7 (Baujahr 2013, 2.0 TDI, Motor CRBC), gebaut mit Kotlin Multiplatform und Compose Multiplatform.
+Sie läuft auf iPhone, Android, Windows und Mac und liest Werte über einen ELM327-kompatiblen OBD2-Adapter.
+Dazu kommen Tankbuch, Serviceheft, Rechnungen, ABE-Papiere, Parkplatz und ein Abgleich zwischen allen Geräten.
 
-Hinweis: `CLAUDE_4.md` schlägt Flutter vor. Entschieden wurde für Kotlin Multiplatform mit Compose Multiplatform. Dieses README beschreibt den aktuellen Stand des Projekts.
+> `CLAUDE_4.md` schlägt Flutter vor. Entschieden wurde für Kotlin Multiplatform. Dieses README beschreibt den aktuellen Stand.
+
+**Aktuelle Version:** 1.1.0 ([Releases](https://github.com/tn082k6/auto-app/releases))
+
+---
+
+## Kurzfassung
+
+| Ich will … | So geht's |
+| --- | --- |
+| die App aufs iPhone bringen | iPhone per Kabel anschließen, entsperren, `scripts/iphone-install.sh` ausführen |
+| wissen, ob die Installation bald abläuft | App → Einstellungen → „Installation gültig bis …“ (Warnung 3 Tage vorher auf der Startseite) |
+| den Adapter verbinden | App → Einstellungen → Adapter & Diagnose → „Bluetooth suchen“ → Adapter → „Verbinden“ |
+| sehen, warum der Adapter nicht geht | Adapter & Diagnose → Konsole → „kopieren“ und den Text weitergeben |
+| eine neue Version veröffentlichen | siehe [Neue Version veröffentlichen](#neue-version-veröffentlichen) |
+| dass etwas wieder läuft | siehe [Fehlerhilfe](#fehlerhilfe) |
+
+---
 
 ## Was die App kann
 
-- Adapter suchen und verbinden (Bluetooth LE, COM-Port, WLAN)
-- Live-Werte lesen (Mode 01), nur für Werte, die das Auto unterstützt
-- Batteriespannung über `ATRV`
-- Fehlercodes lesen (Mode 03) und Status der Motorkontrollleuchte (Mode 01, PID 01)
-- FIN lesen (Mode 09, `0902`)
-- Konsole: beliebige Befehle senden, zum Beispiel `ATSH7E0` und danach `22295A`
-- Demo-Modus mit Beispielwerten, ohne Auto
+**Auto (OBD2, nur lesend)**
+- Adapter suchen und verbinden: Bluetooth LE (iPhone, Android), COM-Port (Windows, Mac), WLAN (alle), Demo-Modus
+- Live-Werte (Mode 01), nur die, die das Auto unterstützt; Batteriespannung (`ATRV`)
+- Fehlercodes (Mode 03) und Motorkontrollleuchte, Fahrgestellnummer (`0902`)
+- Konsole für eigene Lese-Befehle, z. B. `ATSH7E0` und danach `22295A`
+- **Adapter dauerhaft im Auto:** verbindet sich von selbst, sobald das Auto an ist (iPhone auch im Hintergrund), übernimmt
+  Batterie, Tank, Kühlwasser, Fehlercodes und – falls das Auto ihn meldet – den Kilometerstand. Beim Abstellen merkt
+  sich die App den Parkplatz. Details: [Adapter dauerhaft im Auto](#adapter-dauerhaft-im-auto)
 
-**Nur lesen.** Die Klasse `ReadOnlyGuard` in `shared/src/commonMain/kotlin/de/autoapp/obd/Elm327.kt` prüft jeden Befehl, bevor er an den Adapter geht. Erlaubt sind nur lesende Dienste: Mode 01, 02, 03, 06, 07, 09, 0A sowie UDS 19 und 22. AT-Befehle sind nur für Einstellungen und Header-Wahl freigegeben. Alles andere wird blockiert, auch in der Konsole. Mode 04 (Fehlercodes löschen) ist gesperrt. Fehlercodes werden nie gelöscht.
+**Reiter**
+- **Start:** Kilometerstand, Reichweite, Tank, Verbrauch, Fehler- und Batteriestatus, nächste Erinnerung, Parkplatz
+- **Verbrauch:** Tankbuch, Verbrauch Voll-zu-Voll
+- **Service:** Serviceheft, Erinnerungen (HU, Reifen …), Fehlercodes vom Auto
+- **Tanken:** Spritpreise (mit Tankerkönig-Schlüssel)
+- **Rechnungen:** scannen (iPhone-Dokumentenscanner), aus Fotos oder als PDF; sortiert nach Jahr und Kategorie, Suche, Summen
+- **ABE:** Anbauteile mit ABE, Gutachten oder Prüfzeichen, Auflagen, Abnahme, Eintragung, Einbau- und Kaufdaten, Scans;
+  zeigt, welche Papiere ins Auto gehören
 
-Dazu kommen die Reiter aus dem Design:
+**Sonst**
+- **Parkplatz-Karte:** iPhone mit Apple Karten, sonst OpenStreetMap; Vorschau antippen = Vollbild; „Route“ öffnet die Karten-App
+- **Kalender** in allen Datumsfeldern (Symbol rechts im Feld), Eintippen geht weiterhin
+- **Konto & Abgleich** (Supabase): alle Geräte haben denselben Stand, inklusive Scans
+- **Nach Updates suchen:** prüft die GitHub-Releases
+- **Animationen:** Seitenwechsel, Leiste unten, Karten, hochzählende Werte, Auto fährt ins Bild, Leuchten bei Verbindung
+- Hell/Dunkel, Werte von Hand eintragen (alles, was das Auto nicht liefert)
 
-- **Start, Verbrauch, Service, Tanken:** Kilometerstand, Tank, Verbrauch (Voll-zu-Voll), Serviceheft, Erinnerungen und Parkplatz.
-- **Rechnungen:** Rechnungen scannen (iPhone: Dokumentenscanner), aus Fotos oder als PDF übernehmen. Sortiert nach Jahr und Kategorie, mit Suche und Jahressummen.
-- **ABE:** Anbauteile mit ABE, Gutachten oder Prüfzeichen, Auflagen, Abnahme und Eintragung, Einbau- und Kaufdaten und den Scans der Dokumente. Zeigt, welche Papiere ins Auto gehören.
-- **Parkplatz:** Beim Trennen vom Adapter merkt sich das Handy den Standort, dazu ein Knopf „Auto hier geparkt“. Anzeige auf einer OpenStreetMap-Karte mit Route.
-- **Einstellungen:** hell oder dunkel, Werte von Hand, Konto & Abgleich zwischen Geräten, Knopf „Nach Updates suchen“ (prüft die GitHub-Releases).
+Die Daten liegen auf dem Gerät (`autoapp.json` und Ordner `belege` im App-Datenordner), mit Konto zusätzlich in Supabase.
 
-Die Daten liegen auf dem Gerät (`autoapp.json` und der Ordner `belege` im App-Datenordner) und mit Konto zusätzlich in deinem Supabase-Projekt.
+---
 
-## Projektaufbau
+## Wichtige Regeln
 
-Module (`settings.gradle.kts`):
+- **Nur lesen.** `ReadOnlyGuard` in `shared/src/commonMain/kotlin/de/autoapp/obd/Elm327.kt` prüft jeden Befehl, bevor er
+  zum Adapter geht. Erlaubt: Mode 01, 02, 03, 06, 07, 09, 0A, UDS 19 und 22, AT-Befehle nur für Einstellungen.
+  Alles andere wird blockiert, auch in der Konsole. **Fehlercodes löschen (Mode 04) ist gesperrt.** Ein Test prüft,
+  dass nur lesende Befehle rausgehen (`AutoConnectTest`).
+- **Bluetooth-Kanalsuche** schreibt nur `ATI`/`ATZ` (Versionsabfrage/Adapter-Neustart, nichts am Auto) und nie in
+  Firmware-Update-Dienste der Bluetooth-Chips (TI OAD `F000FFC0`, Nordic DFU).
+- **Beispielwerte** sind als solche markiert und werden nie hochgeladen.
+- **Geheimes nie einchecken:** `supabase.properties` (Supabase-Adresse und Schlüssel) und `iosApp/Config/Local.xcconfig`
+  (Apple-Team-ID, Bundle-ID) stehen in `.gitignore`. Eingecheckt sind nur die `.example`-Vorlagen.
+  Für Supabase nur den *publishable* Key verwenden, **nie** den `service_role`/secret Key.
 
-- `shared/`: gesamter Code, mit Protokoll, Controller, Oberfläche und Transporten. Targets: `desktop` (JVM), `iosX64`, `iosArm64`, `iosSimulatorArm64` (Framework `Shared`) und Android (über `shared/android.gradle.kts`).
-- `androidApp/`: Android-Hülle mit `MainActivity` und Berechtigungen. Wird nur eingebunden, wenn ein Android-SDK vorhanden ist.
-- `iosApp/`: Xcode-Projekt mit SwiftUI-Hülle, die `MainViewController()` aus dem Framework `Shared` einbettet.
+---
 
-Source-Sets in `shared/src`:
+## iPhone
 
-- `commonMain`: ELM327-Protokoll und `ReadOnlyGuard` (`Elm327.kt`), PIDs und Parser (`ObdPids.kt`), `ObdController.kt`, Oberfläche (`App.kt`), WLAN-Transport und Demo (`CommonTransports.kt`).
-- `commonTest`: Tests für Parser und Guard.
-- `mobileMain`: Bluetooth LE über Kable, gemeinsam für iOS und Android (`BleTransport.kt`).
-- `iosMain`: Einstieg für iOS (`Platform.ios.kt`).
-- `androidMain`: Hinweistext für Android (`Platform.android.kt`).
-- `desktopMain`: Fenster-Einstieg (`Main.kt`) und COM-Port über jSerialComm (`Platform.desktop.kt`).
-
-Transporte:
-
-| Transport | Wo verfügbar | Code |
-| --- | --- | --- |
-| Bluetooth LE (Kable) | iOS, Android | `mobileMain` |
-| COM-Port (jSerialComm) | Desktop (Windows, macOS) | `desktopMain` |
-| WLAN (TCP) | alle Plattformen | `commonMain` |
-| Demo | alle Plattformen | `commonMain` |
-
-## Voraussetzungen
-
-- **JDK 17.** Lokal liegt `~/.jdks/jdk-17.0.21.1+2`. Auf dem Mac `JAVA_HOME` setzen:
-
-```bash
-export JAVA_HOME="$HOME/.jdks/jdk-17.0.21.1+2/Contents/Home"
-```
-
-- **Xcode** mit installierter iOS-Simulator-Laufzeit. Das Projekt braucht mindestens iOS 16.0.
-- **Android SDK** (optional). Das Modul `androidApp` wird nur eingebunden, wenn `ANDROID_HOME` gesetzt ist oder `sdk.dir` in `local.properties` steht.
-
-## Starten
-
-Desktop:
-
-```bash
-./gradlew :shared:run
-```
-
-iOS: `iosApp/iosApp.xcodeproj` in Xcode öffnen, als Ziel einen iPhone-15-Simulator wählen und starten. Für ein echtes iPhone zuerst `iosApp/Config/Local.xcconfig.example` nach `iosApp/Config/Local.xcconfig` kopieren und dort eigene Bundle-ID und Apple-Team-ID eintragen (die Datei wird nicht eingecheckt). Die Build-Phase in Xcode ruft `./gradlew :shared:embedAndSignAppleFrameworkForXcode` auf. Dafür muss JDK 17 gefunden werden.
-
-### Auf das eigene iPhone
+### Installieren
 
 ```bash
 scripts/iphone-install.sh
 ```
 
-Baut die App, spielt sie auf das angeschlossene iPhone und prüft, dass sie startet (erstes Bild gezeichnet).
-Schlägt etwas fehl, zeigt das Skript, bis wohin die App kam.
+Das Skript baut die App (außerhalb des iCloud-Schreibtischs, siehe Fehlerhilfe), spielt sie auf das angeschlossene
+iPhone, startet sie und prüft, dass sie ihr erstes Bild zeichnet. Danach zeigt es, bis wann die Installation gilt.
+Mehrere iPhones: `DEVICE="Name" scripts/iphone-install.sh`.
 
-- **Xcode ▶ startet ohne Debugger** (geteiltes Schema `iosApp`). Mit angehängtem Debugger blieb die App auf dem
-  iPhone beim Laden weiß stehen, bevor ihr eigener Code lief. Debugger bei Bedarf: Product → Scheme → Edit Scheme →
-  Run → „Debug executable“.
-- **7-Tage-Grenze:** Mit einem kostenlosen Apple-Konto signiert Xcode die App nur für 7 Tage, danach startet sie nicht
-  mehr. Die App warnt 3 Tage vorher auf der Startseite; Einstellungen → „Installation gültig bis …“. Einfach das Skript
-  erneut ausführen. Ohne Grenze geht es nur mit einem bezahlten Apple-Entwicklerkonto (TestFlight).
+Alternativ in Xcode: `iosApp/iosApp.xcodeproj` öffnen, oben das iPhone wählen, ▶.
 
-Android (mit angeschlossenem Gerät oder laufendem Emulator, SDK vorhanden):
+### Einmalig einrichten
 
-```bash
-./gradlew :androidApp:installDebug
-```
+1. `iosApp/Config/Local.xcconfig.example` nach `iosApp/Config/Local.xcconfig` kopieren, eigene Bundle-ID und
+   Apple-Team-ID eintragen.
+2. In Xcode unter *Settings → Accounts* mit der Apple-ID angemeldet sein.
+3. Auf dem iPhone: *Einstellungen → Datenschutz & Sicherheit → Entwicklermodus* an; beim ersten Start
+   *Einstellungen → Allgemein → VPN & Geräteverwaltung* dem Entwickler vertrauen.
+4. In der App beim Standort **„Immer erlauben“** wählen (für den Parkplatz mit dem Handy in der Tasche).
 
-Windows-Installer (nur auf einem Windows-PC ausführen, MSI wird dort gebaut):
+### Zwei Dinge, die man wissen muss
 
-```bash
-./gradlew :shared:packageMsi
-```
+- **Ohne Debugger starten.** Xcode ▶ startet die App ohne Debugger (geteiltes Schema `iosApp`). Mit angehängtem
+  Debugger blieb die App beim Laden weiß bzw. schwarz stehen, bevor ihr eigener Code lief. Debugger nur bei Bedarf:
+  *Product → Scheme → Edit Scheme → Run → „Debug executable“*.
+- **7-Tage-Grenze.** Mit einem kostenlosen Apple-Konto ist jede Installation nur 7 Tage gültig, danach startet die App
+  nicht mehr (sieht aus wie ein Fehler, ist keiner). Die App warnt 3 Tage vorher auf der Startseite; das Datum steht in
+  den Einstellungen. Lösung: Skript erneut ausführen. Ganz ohne Grenze nur mit bezahltem Apple-Entwicklerkonto
+  (99 €/Jahr, dann TestFlight).
+- **Kein Selbst-Update.** Apple erlaubt Apps nur aus App Store, TestFlight oder Xcode. Der Update-Knopf zeigt auf dem
+  iPhone nur an, dass es eine neue Version gibt; installiert wird über das Skript oder Xcode.
 
-Tests:
+---
 
-```bash
-./gradlew :shared:desktopTest
-```
+## Adapter
 
-## Adapter-Hinweise
+### Welcher Adapter?
 
-- **iPhone:** nur Bluetooth-LE- oder WLAN-Adapter. Klassische Bluetooth-Adapter (SPP) funktionieren unter iOS nicht.
-- **iOS-Simulator:** hat kein Bluetooth. Dort den Demo-Modus nutzen.
-- **Echtes iPhone:** die App muss mit einem Apple-Konto signiert werden. Mit einem kostenlosen Konto läuft sie 7 Tage, danach muss sie neu aufgespielt werden.
-- **Windows:** den klassischen Bluetooth-Adapter zuerst in den Windows-Einstellungen koppeln (PIN meist `1234` oder `0000`). Er erscheint dann als COM-Port und wird bei der Suche in der App angezeigt.
-- **WLAN-Adapter:** meist Netzwerk „VLINK“, Adresse `192.168.0.10`, Port `35000`. Die Werte trägt man im Dialog „WLAN-Adapter“ ein.
-- **Demo-Modus:** alle Werte sind Beispielwerte und keine echten Daten aus dem Auto.
+- **iPhone:** nur **Bluetooth LE** oder **WLAN**. Klassische Bluetooth-Adapter (SPP) gehen unter iOS nicht.
+- **Muss ELM327 sprechen** (wie bei Car Scanner, Torque, EOBD Facile).
+- **Dauerhaft im Auto:** einen mit automatischem Schlafmodus nehmen, sonst leert er die Autobatterie.
+- **Nur eine App gleichzeitig:** Car Scanner, Carly usw. vorher ganz schließen (wegwischen).
+- **Windows:** klassischen Bluetooth-Adapter erst in Windows koppeln (PIN meist `1234`/`0000`), erscheint dann als COM-Port.
+- **WLAN-Adapter:** meist Netz „VLINK“, `192.168.0.10`, Port `35000` (Dialog „WLAN-Adapter“).
+- **Simulator:** kein Bluetooth, Demo-Modus nutzen. Demo-Werte sind Beispielwerte.
+
+**Getestet:** Carly-Adapter (`CarlyFBF474`, Bluetooth LE, Datenkanal `FFE1`). Mit der App Car Scanner funktioniert er.
+In dieser App steht die Bluetooth-Verbindung, aber die Antwort auf ELM327-Befehle blieb bisher aus – in Arbeit
+(Stand 29.11.2026). Zur Diagnose: Konsole → „kopieren“.
+
+### So verbindet die App
+
+Die Bluetooth-Kanäle sind je Hersteller verschieden. Die App hört auf allen Notify-Kanälen mit, wartet, bis iOS das
+bestätigt, und schickt dann auf jedem Schreibkanal `ATI` (sonst `ATZ`), mit und ohne Schreibbestätigung. Der Kanal,
+auf dem eine Antwort kommt, wird genommen. Die Konsole zeigt dabei alle Dienste, Kanäle, Versuche und rohen Antworten.
 
 ### Adapter dauerhaft im Auto
 
-Nach der ersten Verbindung merkt sich die App den Adapter (Datei `adapter.json` im Datenordner, nur auf diesem Gerät).
-Mit „Automatisch verbinden“ (Adapter & Diagnose → „Adapter im Auto“) passiert dann von selbst:
+Nach der ersten Verbindung merkt sich die App den Adapter (`adapter.json` im Datenordner, nur auf diesem Gerät).
+Mit „Automatisch verbinden“ (*Adapter & Diagnose → Adapter im Auto*):
 
-- **Auto an:** Die App verbindet sich und liest Batteriespannung, Tankfüllstand, Kühlwasser, Fehlercodes und – falls
-  das Auto PID A6 meldet – den Kilometerstand. Tankinhalt und Kilometerstand auf der Startseite werden übernommen,
-  der Stand wird mit dem Konto abgeglichen. Alles nur lesend.
-- **Zündung aus oder Adapter weg:** Die App merkt sich den Parkplatz und die letzten Werte.
-- **iPhone:** Funktioniert auch im Hintergrund (Bluetooth-LE-Hintergrundmodus, der Verbindungswunsch liegt bei iOS).
-  Die App dafür nicht wegwischen, und beim Standort „Immer erlauben“ wählen. Hat iOS die App nach langer Zeit selbst
-  beendet, verbindet sie sich erst beim nächsten Öffnen wieder.
-- **Adapter:** Nur Bluetooth LE oder WLAN, am besten mit automatischem Schlafmodus, damit er die Autobatterie nicht leert.
+- **Auto an:** App verbindet sich, liest Batterie, Tank, Kühlwasser, Fehlercodes und ggf. den Kilometerstand (PID A6),
+  übernimmt Tankinhalt und Kilometerstand (nur wenn größer) und gleicht mit dem Konto ab.
+- **Während der Fahrt** mit offener App: Live-Werte, alle 5 Minuten ein Zwischenstand.
+- **Zündung aus oder Adapter weg:** Parkplatz und letzte Werte (z. B. Tankstand beim Abstellen) werden gespeichert.
+- **iPhone im Hintergrund:** Bluetooth-LE-Hintergrundmodus; der Verbindungswunsch liegt bei iOS, iOS weckt die App.
+  App nicht wegwischen. Hat iOS die App nach langer Zeit selbst beendet, verbindet sie sich erst beim nächsten Öffnen.
+- Im Hintergrund schickt die App nichts ans Auto, solange sie nur verbunden ist (spart Akku in Handy und Auto).
+
+---
+
+## Fehlerhilfe
+
+| Problem | Ursache | Lösung |
+| --- | --- | --- |
+| App bleibt auf dem iPhone weiß oder schwarz | Xcode-Debugger hält sie beim Laden fest | Mit `scripts/iphone-install.sh` installieren; in Xcode ▶ (startet ohne Debugger). Xcode-Debug-Sitzung mit ■ beenden |
+| App startet nach etwa einer Woche nicht mehr | 7-Tage-Signatur abgelaufen | `scripts/iphone-install.sh` erneut ausführen |
+| Update-Knopf findet nichts | Kein neueres Release auf GitHub (Pushen allein reicht nicht) | Release anlegen, siehe unten |
+| „Der Adapter antwortet nicht auf ELM327-Befehle“ | Andere App hängt am Adapter, Zündung aus, oder Kanalproblem | Andere OBD-Apps schließen, Zündung an, erneut verbinden; Konsole „kopieren“ und auswerten |
+| Adapter taucht nicht auf | Klassisches Bluetooth (iPhone) oder Adapter schläft | BLE-Adapter nehmen; Zündung an |
+| Skript: „Startprüfung kam nicht dran“ | iPhone war gesperrt | Entsperren, Skript erneut ausführen |
+| Xcode/`xcodebuild`: Codesign-Fehler „detritus“ | Projekt liegt im iCloud-Schreibtisch | Skript nutzen (baut unter `~/Library/Caches/AutoApp-iphone`) |
+| Konto: „keine Berechtigung auf dem Server“ (42501) | SQL-Einrichtung fehlt oder alt | `docs/supabase-setup.sql` im Supabase-SQL-Editor ausführen |
+| Bestätigungslink öffnet `localhost:3000` | Site-URL in Supabase nicht gesetzt | Harmlos, Bestätigung hat trotzdem geklappt; sonst *Authentication → URL Configuration → Site URL* setzen |
+| Konto: Projekt nicht erreichbar | Kostenloses Supabase-Projekt nach 7 Tagen ohne Nutzung pausiert | Im Supabase-Dashboard fortsetzen |
+
+Startmeldungen: Die App schreibt `[AutoApp] …` in die Konsole (Xcode oder
+`xcrun devicectl device process launch --console --device <ID> <Bundle-ID>`). Letzte Zeile bei einem normalen Start:
+`[AutoApp] Erstes Bild gezeichnet`.
+
+---
 
 ## Konto & Sync (Supabase)
 
-Mit einem Konto haben alle Geräte denselben Stand, inklusive Rechnungen und ABE-Scans. Ohne Einrichtung läuft die App wie bisher nur lokal.
+Mit einem Konto haben alle Geräte denselben Stand, inklusive Rechnungen und ABE-Scans. Ohne Einrichtung läuft die App nur lokal.
 
-1. Auf [supabase.com](https://supabase.com) kostenlos registrieren und ein Projekt anlegen (Region z. B. *Central EU (Frankfurt)*).
-2. Im Projekt: **SQL Editor** → Inhalt von `docs/supabase-setup.sql` einfügen → **Run**. Das legt die Tabelle `app_state` und den privaten Speicher `belege` an. Jedes Konto sieht nur seine eigenen Daten.
-3. **Project Settings → API**: *Project URL* und den *publishable* Key (früher *anon*) kopieren.
-4. `supabase.properties.example` nach `supabase.properties` kopieren und beides eintragen. Die Datei wird nicht eingecheckt.
-5. App neu bauen. In den Einstellungen unter **Konto & Abgleich** ein Konto erstellen und anmelden.
+1. Auf [supabase.com](https://supabase.com) ein kostenloses Projekt anlegen (Region z. B. *Central EU (Frankfurt)*).
+2. **SQL Editor** → Inhalt von `docs/supabase-setup.sql` einfügen → **Run**. Legt Tabelle `app_state` und privaten
+   Speicher `belege` an; jedes Konto sieht nur seine eigenen Daten (Row Level Security).
+3. **Project Settings → API**: *Project URL* und *publishable* Key kopieren.
+4. `supabase.properties.example` nach `supabase.properties` kopieren und beides eintragen (wird nicht eingecheckt).
+5. App neu bauen, in den Einstellungen unter **Konto & Abgleich** Konto erstellen, E-Mail bestätigen, anmelden.
 
-Hinweise:
-- Supabase schickt beim Erstellen eine Bestätigungs-E-Mail. Den Link anklicken (auch wenn danach eine Fehlerseite kommt) und dann in der App anmelden. Alternativ unter *Authentication → Sign In / Providers → Email* „Confirm email“ ausschalten.
-- Kostenlose Projekte werden nach 7 Tagen ohne Nutzung pausiert; im Dashboard lassen sie sich wieder starten.
-- Abgleich: beim Start, nach Änderungen und per Knopf. Pro Eintrag gewinnt die neuere Änderung, Gelöschtes bleibt gelöscht. Hell/Dunkel bleibt pro Gerät.
+Abgleich: beim Start, nach Änderungen (8 s Ruhe), per Knopf und nach jedem Lesen vom Adapter. Pro Eintrag gewinnt die
+neuere Änderung, Gelöschtes bleibt gelöscht. Hell/Dunkel und der gemerkte Adapter bleiben pro Gerät.
+
+---
 
 ## Neue Version veröffentlichen
 
-1. `AppInfo.VERSION` in `shared/src/commonMain/kotlin/de/autoapp/obd/update/AppInfo.kt` erhöhen (auch `packageVersion` in `shared/build.gradle.kts`).
-2. Auf GitHub ein Release mit Tag `vX.Y.Z` anlegen und die Dateien anhängen: `.apk` (Android), `.msi` (Windows), `.dmg` (macOS).
-3. Der Knopf „Nach Updates suchen“ findet die neue Version und bietet den passenden Download an. Auf dem iPhone öffnet er die Release-Seite; installiert wird dort über Xcode oder TestFlight.
+1. Versionsnummer überall erhöhen:
+   - `shared/src/commonMain/kotlin/de/autoapp/obd/update/AppInfo.kt` → `VERSION`
+   - `shared/build.gradle.kts` → `packageVersion`
+   - `androidApp/build.gradle.kts` → `versionName`, `versionCode` (+1)
+   - `iosApp/iosApp.xcodeproj/project.pbxproj` → `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` (+1)
+2. Testen (`./gradlew :shared:desktopTest`), committen, pushen.
+3. Release anlegen (GitHub CLI):
+   ```bash
+   gh release create vX.Y.Z --target main --title "Auto App X.Y.Z" --notes-file notizen.md
+   ```
+   Für Android/Windows/Mac die Dateien anhängen (`.apk`, `.msi`, `.dmg`), dann bietet der Update-Knopf sie zum Download an.
+4. iPhone: `scripts/iphone-install.sh`.
+
+---
+
+## Entwicklung
+
+### Voraussetzungen
+
+- **JDK 17** (`export JAVA_HOME="$HOME/.jdks/jdk-17.0.21.1+2/Contents/Home"`; das iPhone-Skript sucht es selbst)
+- **Xcode** mit iOS-Simulator; mindestens iOS 16.0
+- **Android SDK** (optional): `androidApp` wird nur eingebunden, wenn `ANDROID_HOME` oder `sdk.dir` gesetzt ist
+- Versionen: Kotlin 2.4, Compose Multiplatform 1.10.3 (letzte mit `iosX64` für Intel-Macs), Ktor 3, Kable 0.46
+
+### Starten und testen
+
+```bash
+./gradlew :shared:run                 # Desktop
+./gradlew :androidApp:installDebug    # Android (Gerät/Emulator, SDK nötig)
+./gradlew :shared:packageMsi          # Windows-Installer (nur auf Windows)
+./gradlew :shared:desktopTest         # Tests
+```
+
+### Projektaufbau
+
+- `shared/` – gesamter Code; Targets `desktop` (JVM), `iosX64`, `iosArm64`, `iosSimulatorArm64` (Framework `Shared`), Android
+- `androidApp/` – Android-Hülle (`MainActivity`, Berechtigungen)
+- `iosApp/` – Xcode-Projekt (SwiftUI-Hülle um `MainViewController()`), Schema ohne Debugger, `Config/` für Signatur
+- `scripts/iphone-install.sh` – Installation aufs iPhone mit Startprüfung
+- `docs/supabase-setup.sql` – Datenbank-Einrichtung
+
+Wichtige Dateien in `shared/src/commonMain/kotlin/de/autoapp/obd/`:
+
+| Datei | Inhalt |
+| --- | --- |
+| `Elm327.kt` | ELM327-Protokoll, `ReadOnlyGuard` |
+| `ObdPids.kt` | PIDs und Parser |
+| `ObdController.kt` | Suche, Verbinden, automatisches Verbinden, Auslesen, Abstellen erkennen |
+| `AutoConnect.kt` | gemerkter Adapter, Hintergrund-Funktionen (plattformabhängig) |
+| `CommonTransports.kt` | WLAN und Demo |
+| `App.kt` | Reiter, Seitenwechsel, Übernahme der Adapter-Werte und Parkplatz |
+| `data/` | Datenmodell (`AppData`, `Documents`, `Vehicle`), Speicher, Anhänge |
+| `sync/` | Supabase-Anbindung und Zusammenführen |
+| `update/` | Version, Update-Prüfung, Ablauf der iPhone-Signatur |
+| `ui/` | Bildschirme, Komponenten, Animationen (`Motion.kt`), Kalender, Karten |
+
+Plattform-Code: `mobileMain/BleTransport.kt` (Bluetooth LE für iOS und Android),
+`iosMain` (Kamera/Scanner, Ortung, Apple Karten, Hintergrund), `desktopMain` (COM-Port, Fenster), `androidMain`.
+
+| Transport | Wo | Code |
+| --- | --- | --- |
+| Bluetooth LE (Kable) | iOS, Android | `mobileMain` |
+| COM-Port (jSerialComm) | Windows, Mac | `desktopMain` |
+| WLAN (TCP) | alle | `commonMain` |
+| Demo | alle | `commonMain` |
+
+---
 
 ## Nächste Schritte
 
-1. **VW-spezifische Werte über die Konsole testen.** Ob das Auto sie liefert, ist unsicher. Befehle laut `CLAUDE_4.md`:
+1. **Carly-Adapter zum Laufen bringen** (Konsole kopieren und auswerten).
+2. **VW-spezifische Werte über die Konsole testen** (laut `CLAUDE_4.md`, ob das Auto sie liefert, ist unsicher):
    - Kilometerstand: `ATSH7E0`, dann `22295A`
-   - Tankfüllstand: `ATSH7E0`, dann `222206` (alternativ Kombiinstrument: `ATSH714`, dann `222206`)
+   - Tankfüllstand: `ATSH7E0`, dann `222206` (Kombiinstrument: `ATSH714`, dann `222206`)
    - Reichweite: `ATSH714`, dann `222294`
-   - Für UDS-Antworten am Motor den Filter `ATCRA7E8` setzen, am Kombiinstrument `ATCRA77E`
-   - Verbrauch: fehlt, es gibt nur die Luftmasse (`0110`). Daraus lässt sich der Verbrauch schätzen.
-   
-   Ergebnisse notieren. Werte, die das Auto nicht liefert, werden von Hand eingetragen.
-2. **Release-Workflow:** GitHub Actions, das bei jedem Tag APK, MSI und DMG baut und an das Release hängt.
+   - Filter für UDS-Antworten: Motor `ATCRA7E8`, Kombiinstrument `ATCRA77E`
+   - Verbrauch: nur Luftmasse (`0110`), daraus lässt sich der Verbrauch schätzen
+3. **Release-Workflow:** GitHub Actions baut bei jedem Tag APK, MSI und DMG und hängt sie ans Release.
+4. **TestFlight** (braucht bezahltes Apple-Entwicklerkonto): Updates ohne Kabel, keine 7-Tage-Grenze.

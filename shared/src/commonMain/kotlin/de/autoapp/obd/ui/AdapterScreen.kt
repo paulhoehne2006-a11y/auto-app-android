@@ -1,5 +1,7 @@
 package de.autoapp.obd.ui
 
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
 import de.autoapp.obd.ConnState
 import de.autoapp.obd.ObdController
 import de.autoapp.obd.ObdPids
@@ -252,7 +254,17 @@ private fun DiagnosisCard(state: ObdUiState, c: ObdController) {
 private fun ConsoleCard(state: ObdUiState, c: ObdController) {
     val C = colors()
     var cmd by remember { mutableStateOf("") }
-    ObdCard("Konsole", trailing = { Text("leeren", color = C.accent, fontSize = 13.sp, modifier = Modifier.clickable(onClick = c::clearLog)) }) {
+    var copied by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
+    ObdCard("Konsole", trailing = {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(if (copied) "kopiert ✓" else "kopieren", color = C.accent, fontSize = 13.sp, modifier = Modifier.clickable {
+                clipboard.setText(AnnotatedString(state.log.joinToString("\n")))
+                copied = true
+            })
+            Text("leeren", color = C.accent, fontSize = 13.sp, modifier = Modifier.clickable { c.clearLog(); copied = false })
+        }
+    }) {
         if (state.conn == ConnState.CONNECTED) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(cmd, { cmd = it.uppercase() }, label = { Text("z. B. 22295A nach ATSH7E0") }, singleLine = true, modifier = Modifier.weight(1f))
@@ -260,7 +272,7 @@ private fun ConsoleCard(state: ObdUiState, c: ObdController) {
             }
         }
         Column(
-            Modifier.fillMaxWidth().height(200.dp).background(C.bg, RoundedCornerShape(10.dp)).padding(8.dp)
+            Modifier.fillMaxWidth().height(320.dp).background(C.bg, RoundedCornerShape(10.dp)).padding(8.dp)
                 .verticalScroll(rememberScrollState(), reverseScrolling = true)
         ) {
             if (state.log.isEmpty()) Text("Noch keine Kommunikation", color = C.muted, fontSize = 12.sp)
