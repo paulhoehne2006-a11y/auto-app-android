@@ -34,6 +34,7 @@ private class FakeCar : ObdTransport {
         synchronized(commands) { commands += cmd }
         val reply = when {
             cmd == "ATZ" -> "ELM327 v1.5"
+            cmd == "ATI" -> "ELM327 v1.5"
             cmd == "ATRV" -> if (ignition) "14.2V" else "12.5V"
             cmd.startsWith("AT") -> "OK"
             !ignition -> "NO DATA"
@@ -117,5 +118,13 @@ class AutoConnectTest {
         val sent = synchronized(car.commands) { car.commands.toList() }
         sent.forEach { ReadOnlyGuard.check(it) }
         assertTrue(sent.none { it == "04" || it.startsWith("14") })
+    }
+
+    @Test
+    fun keinAdapterNeustartBeimVerbinden() = withController { obd, car, _ ->
+        waitFor("verbunden") { obd.state.value.conn == ConnState.CONNECTED }
+        val sent = synchronized(car.commands) { car.commands.toList() }
+        assertTrue("ATZ" !in sent, "ATZ startet manche BLE-Adapter neu: $sent")
+        assertEquals("ELM327 v1.5", obd.state.value.elmVersion)
     }
 }

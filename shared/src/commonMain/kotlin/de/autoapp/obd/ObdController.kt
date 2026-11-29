@@ -269,6 +269,7 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
         } catch (ex: CancellationException) {
             throw ex
         } catch (ex: Throwable) {
+            log("⚠ Verbinden fehlgeschlagen: ${ex.message ?: ex::class.simpleName}")
             if (!connected) {
                 _state.update { it.copy(conn = ConnState.ERROR, error = explain(ex, t.description)) }
                 return End.FAILED

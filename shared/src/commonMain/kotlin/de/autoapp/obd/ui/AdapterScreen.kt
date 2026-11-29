@@ -272,10 +272,16 @@ private fun ConsoleCard(state: ObdUiState, c: ObdController) {
                 OutlinedTextField(cmd, { cmd = it.uppercase() }, label = { Text("z. B. 22295A nach ATSH7E0") }, singleLine = true, modifier = Modifier.weight(1f))
                 Button(onClick = { if (cmd.isNotBlank()) c.sendRaw(cmd) }, colors = ButtonDefaults.buttonColors()) { Text("Senden") }
             }
-            Text("VW-Werte testen (nur lesen, Zündung an):", color = C.muted, fontSize = 12.sp)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                VwTests.all.forEach { t ->
-                    OutlinedButton(onClick = { c.runVwTest(t) }) { Text(t.label, color = C.text, fontSize = 12.sp) }
+        }
+        val connected = state.conn == ConnState.CONNECTED
+        Text(
+            if (connected) "VW-Werte testen (nur lesen, Zündung an):" else "VW-Werte testen – erst oben einen Adapter verbinden (oder Demo-Modus):",
+            color = C.muted, fontSize = 12.sp,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            VwTests.all.forEach { t ->
+                OutlinedButton(onClick = { c.runVwTest(t) }, enabled = connected) {
+                    Text(t.label, color = if (connected) C.text else C.muted, fontSize = 12.sp)
                 }
             }
         }

@@ -46,6 +46,7 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
     private var log: (String) -> Unit = {}
 
     /** Während der Kanalsuche landen Antworten hier statt beim ELM327-Treiber. */
+    @kotlin.concurrent.Volatile
     private var probe: Channel<ByteArray>? = null
 
     override val incoming: Flow<ByteArray> = bytes.receiveAsFlow()
@@ -59,9 +60,22 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
 
         // GATT-Tabelle in die Konsole: zeigt, was der Adapter anbietet
         log("BLE verbunden: $name")
+        // Verbindungsabbrüche sichtbar machen (z. B. wenn der Adapter selbst trennt)
+        val started = kotlin.time.TimeSource.Monotonic.markNow()
+        observers += scope.launch {
+            peripheral.state.collect { st ->
+                if (st is State.Disconnected) log("⚠ Bluetooth getrennt nach ${started.elapsedNow().inWholeMilliseconds} ms (${st.status ?: "ohne Grund"})")
+            }
+        }
         services.forEach { s ->
             log("Dienst ${short(s.serviceUuid.toString())}")
             s.characteristics.forEach { c -> log("  Kanal ${short(c.characteristicUuid.toString())} [${props(c)}]") }
+        }
+
+        // Hersteller, Modell und Firmware anzeigen (Dienst 180A, nur lesen) – hilft bei der Fehlersuche
+        chars.filter { svc(it).startsWith("0000180a") && it.properties.read }.forEach { c ->
+            val label = when (short(uuid(c))) { "2A29" -> "Hersteller"; "2A24" -> "Modell"; "2A26" -> "Firmware"; "2A27" -> "Hardware"; else -> null }
+            if (label != null) runCatching { peripheral.read(c) }.getOrNull()?.let { log("$label: ${it.decodeToString().trim()}") }
         }
 
         // Nie anfassen: Standarddienste und Firmware-Update-Dienste der Bluetooth-Chips
@@ -108,36 +122,51 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
         subscribed.forEach { (c, d) ->
             log(if (d.isCompleted) "Mithören aktiv: ${short(uuid(c))}" else "⚠ Mithören auf ${short(uuid(c))} nicht bestätigt")
         }
-        delay(300)
+        // Manche Adapter (z. B. Carly, vLinker) brauchen nach dem Verbinden einen Moment, bis ihr Chip bereit ist
+        delay(1_000)
 
-        // Kanal suchen, auf dem der Adapter antwortet (nur „ATI“ = Versionsabfrage, ändert nichts)
-        ReadOnlyGuard.check("ATI"); ReadOnlyGuard.check("ATZ")
+        // Kanal suchen, auf dem der Adapter antwortet. Reihenfolge: erst harmlose Abfragen (Version, Echo aus),
+        // „ATZ“ (Adapter-Neustart) zuletzt – bei manchen Adaptern trennt der Neustart die Bluetooth-Verbindung.
+        val probes = listOf("ATI" to 2_000L, "ATE0" to 2_000L, "ATZ" to 4_000L)
+        probes.forEach { ReadOnlyGuard.check(it.first) }
         val p = Channel<ByteArray>(Channel.UNLIMITED)
         probe = p
         var found = false
+        var reconnected = false
         search@ for (w in writeChars) {
+            // Die meisten Adapter erwarten „ohne Bestätigung“; mit Bestätigung als zweiter Versuch
             val types = buildList {
                 if (w.properties.writeWithoutResponse) add(WriteType.WithoutResponse)
                 if (w.properties.write) add(WriteType.WithResponse)
             }
-            for (t in types) for (cmd in listOf("ATI", "ATZ")) {
+            for (t in types) for ((cmd, timeout) in probes) {
+                if (peripheral.state.value is State.Disconnected) {
+                    if (reconnected) {
+                        log("⚠ Adapter hat die Verbindung erneut getrennt – Suche abgebrochen")
+                        break@search
+                    }
+                    reconnected = true
+                    log("Adapter hat getrennt (vermutlich Neustart nach ATZ) – verbinde neu …")
+                    val ok = withTimeoutOrNull(15_000) { runCatching { peripheral.connect() }.isSuccess } == true
+                    if (!ok) { log("⚠ Neu verbinden fehlgeschlagen"); break@search }
+                    delay(1_500) // Mithören wird von Kable automatisch neu eingerichtet
+                }
+                if (reconnected && cmd == "ATZ") continue // kein zweiter Neustart
                 while (p.tryReceive().isSuccess) { /* leeren */ }
                 log("→ $cmd über ${short(uuid(w))} (${if (t == WriteType.WithResponse) "mit" else "ohne"} Bestätigung)")
                 val sent = runCatching { peripheral.write(w, "$cmd\r".encodeToByteArray(), t) }
                 if (sent.isFailure) { log("  Schreiben fehlgeschlagen: ${sent.exceptionOrNull()?.message}"); continue }
-                val answer = withTimeoutOrNull(if (cmd == "ATZ") 3_000 else 2_500) { p.receive() }
-                if (answer == null) log("  keine Antwort")
-                if (answer != null) {
-                    writeChar = w
-                    writeType = t
-                    found = true
-                    // Rest der Antwort abwarten, dann verwerfen
-                    withTimeoutOrNull(1_500) { while (true) { if (p.receive().decodeToString().contains('>')) break } }
-                    break@search
-                }
+                val answer = withTimeoutOrNull(timeout) { p.receive() }
+                if (answer == null) { log("  keine Antwort"); continue }
+                writeChar = w
+                writeType = t
+                found = true
+                // Rest der Antwort abwarten, dann verwerfen
+                withTimeoutOrNull(2_000) { while (true) { if (p.receive().decodeToString().contains('>')) break } }
+                break@search
             }
         }
-        if (!found) {
+        if (!found && peripheral.state.value !is State.Disconnected) {
             // Manche Module legen Antworten nur als Wert ab: lesbare Kanäle einmal auslesen
             candidates.filter { it.properties.read }.forEach { c ->
                 val v = runCatching { peripheral.read(c) }
@@ -145,12 +174,16 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
             }
         }
         probe = null
+        if (peripheral.state.value is State.Disconnected) {
+            throw ObdException("Der Adapter hat die Bluetooth-Verbindung getrennt. Ist eine andere App (Carly, Car Scanner) " +
+                "noch mit ihm verbunden? Bitte ganz schließen und erneut verbinden.")
+        }
         if (!found) {
             writeChar = writeChars.first()
             writeType = if (writeChars.first().properties.writeWithoutResponse) WriteType.WithoutResponse else WriteType.WithResponse
             log("⚠ Keine Antwort auf keinem Kanal. Der Adapter spricht vermutlich kein ELM327.")
         } else {
-            log("Kanal gefunden: ${short(uuid(writeChar!!))}")
+            log("Kanal gefunden: ${short(uuid(writeChar!!))} (${if (writeType == WriteType.WithResponse) "mit" else "ohne"} Bestätigung)")
         }
     }
 

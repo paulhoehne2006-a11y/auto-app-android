@@ -61,7 +61,7 @@ Die Daten liegen auf dem Gerät (`autoapp.json` und Ordner `belege` im App-Daten
   zum Adapter geht. Erlaubt: Mode 01, 02, 03, 06, 07, 09, 0A, UDS 19 und 22, AT-Befehle nur für Einstellungen.
   Alles andere wird blockiert, auch in der Konsole. **Fehlercodes löschen (Mode 04) ist gesperrt.** Ein Test prüft,
   dass nur lesende Befehle rausgehen (`AutoConnectTest`).
-- **Bluetooth-Kanalsuche** schreibt nur `ATI`/`ATZ` (Versionsabfrage/Adapter-Neustart, nichts am Auto) und nie in
+- **Bluetooth-Kanalsuche** schreibt nur `ATI`/`ATE0`/`ATZ` (Version, Echo aus, Adapter-Neustart – nichts am Auto) und nie in
   Firmware-Update-Dienste der Bluetooth-Chips (TI OAD `F000FFC0`, Nordic DFU).
 - **Beispielwerte** sind als solche markiert und werden nie hochgeladen.
 - **Geheimes nie einchecken:** `supabase.properties` (Supabase-Adresse und Schlüssel) und `iosApp/Config/Local.xcconfig`
@@ -119,15 +119,22 @@ Alternativ in Xcode: `iosApp/iosApp.xcodeproj` öffnen, oben das iPhone wählen,
 - **WLAN-Adapter:** meist Netz „VLINK“, `192.168.0.10`, Port `35000` (Dialog „WLAN-Adapter“).
 - **Simulator:** kein Bluetooth, Demo-Modus nutzen. Demo-Werte sind Beispielwerte.
 
-**Getestet:** Carly-Adapter (`CarlyFBF474`, Bluetooth LE, Datenkanal `FFE1`). Mit der App Car Scanner funktioniert er.
-In dieser App steht die Bluetooth-Verbindung, aber die Antwort auf ELM327-Befehle blieb bisher aus – in Arbeit
-(Stand 29.11.2026). Zur Diagnose: Konsole → „kopieren“.
+**Carly-Adapter** (`CarlyFBF474`, Bluetooth LE, Kanal `FFE1`): funktioniert mit Car Scanner. In dieser App kam
+bis 29.11.2026 keine Antwort, die Verbindung riss während der Suche ab. Die Kanalsuche ist deshalb umgebaut (siehe unten),
+Test am Auto steht noch aus. Zur Diagnose: Konsole → „kopieren“.
 
 ### So verbindet die App
 
-Die Bluetooth-Kanäle sind je Hersteller verschieden. Die App hört auf allen Notify-Kanälen mit, wartet, bis iOS das
-bestätigt, und schickt dann auf jedem Schreibkanal `ATI` (sonst `ATZ`), mit und ohne Schreibbestätigung. Der Kanal,
-auf dem eine Antwort kommt, wird genommen. Die Konsole zeigt dabei alle Dienste, Kanäle, Versuche und rohen Antworten.
+Die Bluetooth-Kanäle sind je Hersteller verschieden. Die App kennt die üblichen (vLinker `18F0`, OBDLink/Veepeak `FFF0`,
+Klone/Carly `FFE0`, Vgate `E7810A71`), probiert aber jeden Schreibkanal aus:
+
+1. Auf allen Notify-Kanälen mithören, warten bis iOS das bestätigt, dann 1 s Pause (manche Chips brauchen das).
+2. Je Kanal, erst ohne, dann mit Schreibbestätigung: `ATI`, `ATE0`, zuletzt `ATZ`. Der Kanal mit Antwort wird genommen.
+3. Trennt der Adapter dabei (manche starten bei `ATZ` komplett neu), verbindet die App einmal neu und sucht weiter.
+4. Danach Initialisierung ohne Neustart: `ATI` und `ATD` statt `ATZ` (nur wenn `ATI` nichts liefert, doch `ATZ`).
+
+Die Konsole zeigt Hersteller, Modell und Firmware (Dienst `180A`), alle Kanäle, jeden Versuch, rohe Antworten und
+wann und warum die Verbindung abreißt.
 
 ### Adapter dauerhaft im Auto
 
@@ -253,7 +260,7 @@ Plattform-Code: `mobileMain/BleTransport.kt` (Bluetooth LE für iOS und Android)
 
 ## Nächste Schritte
 
-1. **Carly-Adapter zum Laufen bringen** (Konsole kopieren und auswerten).
+1. **Carly-Adapter am Auto testen** mit der neuen Kanalsuche (Konsole kopieren und auswerten).
 2. **VW-spezifische Werte testen:** Knöpfe in der Konsole („VW-Werte testen“) stellen die Adresse ein, fragen ab,
    setzen zurück und zeigen ✓/✗ mit Grund. Ergebnisse am Golf noch offen. Die Befehle von Hand:
    - Kilometerstand: `ATSH7E0`, dann `22295A`
@@ -262,4 +269,5 @@ Plattform-Code: `mobileMain/BleTransport.kt` (Bluetooth LE für iOS und Android)
    - Filter für UDS-Antworten: Motor `ATCRA7E8`, Kombiinstrument `ATCRA77E`
    - Verbrauch: nur Luftmasse (`0110`), daraus lässt sich der Verbrauch schätzen
 3. ~~Release-Workflow~~ erledigt, siehe [Neue Version veröffentlichen](#neue-version-veröffentlichen).
-4. **TestFlight** (braucht bezahltes Apple-Entwicklerkonto): Updates ohne Kabel, keine 7-Tage-Grenze.
+4. **Android: klassische Bluetooth-Adapter (SPP)** – viele günstige ELM327 sind kein BLE. Geht nur unter Android, nicht auf dem iPhone.
+5. **TestFlight** (braucht bezahltes Apple-Entwicklerkonto): Updates ohne Kabel, keine 7-Tage-Grenze.

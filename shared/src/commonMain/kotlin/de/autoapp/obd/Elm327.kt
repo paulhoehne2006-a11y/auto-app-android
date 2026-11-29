@@ -80,8 +80,12 @@ class Elm327(private val transport: ObdTransport, private val scope: CoroutineSc
 
     /** Standard-Initialisierung. Liefert Adapter-Version und Protokoll. */
     suspend fun initialize(): Pair<String, String> {
-        val version = send("ATZ", 5000).lines().lastOrNull { it.contains("ELM", true) } ?: "unbekannt"
-        send("ATE0"); send("ATL0"); send("ATS0"); send("ATH0"); send("ATSP0")
+        // Kein „ATZ“ als Erstes: Manche Bluetooth-Adapter (z. B. Carly) starten dabei komplett neu und trennen die
+        // Verbindung. „ATD“ setzt die Einstellungen genauso zurück, ohne Neustart. ATZ nur, wenn ATI nichts liefert.
+        val ati = runCatching { send("ATI", 3000) }.getOrDefault("")
+        val versionText = if (ati.contains("ELM", true) || ati.contains("STN", true)) ati else send("ATZ", 5000)
+        val version = versionText.lines().lastOrNull { it.contains("ELM", true) || it.contains("STN", true) } ?: "unbekannt"
+        send("ATD"); send("ATE0"); send("ATL0"); send("ATS0"); send("ATH0"); send("ATSP0")
         // Erste Abfrage löst die Protokollsuche aus ("SEARCHING..."), daher langer Timeout.
         send("0100", 10_000)
         val protocol = runCatching { send("ATDP") }.getOrDefault("?")
