@@ -62,7 +62,7 @@ Die Daten liegen auf dem Gerät (`autoapp.json` und Ordner `belege` im App-Daten
   Alles andere wird blockiert, auch in der Konsole. **Fehlercodes löschen (Mode 04) ist gesperrt.** Ein Test prüft,
   dass nur lesende Befehle rausgehen (`AutoConnectTest`).
 - **Bluetooth-Kanalsuche** schreibt nur `ATI`/`ATE0`/`ATZ` (Version, Echo aus, Adapter-Neustart – nichts am Auto) und nie in
-  Firmware-Update-Dienste der Bluetooth-Chips (TI OAD `F000FFC0`, Nordic DFU).
+  Firmware-Update-Dienste der Bluetooth-Chips (TI OAD `F000FFC0`, Nordic DFU). Dort wird höchstens *mitgehört*.
 - **Beispielwerte** sind als solche markiert und werden nie hochgeladen.
 - **Geheimes nie einchecken:** `supabase.properties` (Supabase-Adresse und Schlüssel) und `iosApp/Config/Local.xcconfig`
   (Apple-Team-ID, Bundle-ID) stehen in `.gitignore`. Eingecheckt sind nur die `.example`-Vorlagen.
@@ -263,7 +263,8 @@ Plattform-Code: `mobileMain/BleTransport.kt` (Bluetooth LE für iOS und Android)
 
 ## Nächste Schritte
 
-1. **Carly-Adapter:** letzter Versuch mit `\r\n`. Bleibt er stumm, einen der kompatiblen Adapter nehmen (siehe Adapter).
+1. **Carly-Adapter:** schweigt auch mit `\r\n` (30.11.2026). Letzte Versuche: Adapter 10 s ausstecken (Chip-Neustart),
+   Mithören auf allen Kanälen. Bleibt er stumm, einen der kompatiblen Adapter nehmen (siehe Adapter).
 2. **VW-spezifische Werte testen:** Knöpfe in der Konsole („VW-Werte testen“) stellen die Adresse ein, fragen ab,
    setzen zurück und zeigen ✓/✗ mit Grund. Ergebnisse am Golf noch offen. Die Befehle von Hand:
    - Kilometerstand: `ATSH7E0`, dann `22295A`

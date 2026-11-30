@@ -99,7 +99,11 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
             val i = known.indexOfFirst { svc(c).startsWith(it.first) && uuid(c).startsWith(pick(it)) }
             return if (i >= 0) i else known.size
         }
-        val notifyChars = candidates.filter { it.properties.notify || it.properties.indicate }.sortedBy { rank(it) { k -> k.second } }
+        // Mithören auch auf Firmware-Update-Kanälen (nur Benachrichtigungen einschalten, dort wird nie geschrieben):
+        // manche Adapter schicken ihre Antworten auf einem unerwarteten Kanal.
+        val standard = listOf("00001800", "00001801", "0000180a", "0000180f")
+        val notifyChars = chars.filterNot { c -> standard.any { svc(c).startsWith(it) } }
+            .filter { it.properties.notify || it.properties.indicate }.sortedBy { rank(it) { k -> k.second } }
         val writeChars = candidates.filter { it.properties.write || it.properties.writeWithoutResponse }.sortedBy { rank(it) { k -> k.third } }
         if (notifyChars.isEmpty()) throw ObdException("Kein Notify-Kanal gefunden – ist das ein BLE-OBD-Adapter?")
         if (writeChars.isEmpty()) throw ObdException("Kein Schreib-Kanal gefunden")
@@ -127,7 +131,7 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
         }
         withTimeoutOrNull(5_000) { subscribed.values.forEach { it.await() } }
         subscribed.forEach { (c, d) ->
-            log(if (d.isCompleted) "Mithören aktiv: ${short(uuid(c))}" else "⚠ Mithören auf ${short(uuid(c))} nicht bestätigt")
+            log(if (d.isCompleted) "Mithören aktiv: ${short(uuid(c))}${if (c !in candidates) " (nur mithören)" else ""}" else "⚠ Mithören auf ${short(uuid(c))} nicht bestätigt")
         }
         // Manche Adapter (z. B. Carly, vLinker) brauchen nach dem Verbinden einen Moment, bis ihr Chip bereit ist
         delay(2_000)
