@@ -7,6 +7,7 @@ struct iOSApp: App {
         WindowGroup {
             ComposeView()
                 .ignoresSafeArea()
+                .background(Color("LaunchBackground").ignoresSafeArea())
         }
     }
 }

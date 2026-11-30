@@ -17,7 +17,7 @@ import de.autoapp.obd.resources.Res
 import de.autoapp.obd.resources.manrope
 import org.jetbrains.compose.resources.Font
 
-/** Farben aus dem Design-Entwurf (dunkel: Startseite/Verbrauch, hell: „Cockpit“). */
+/** Farben: Apple-Systemfarben, dunkel in echtem Schwarz wie die BMW-App, dazu ein cyanfarbenes Leuchten. */
 @Immutable
 data class AppColors(
     val isDark: Boolean,
@@ -31,6 +31,8 @@ data class AppColors(
     val subtle: Color,
     val accent: Color,
     val onAccent: Color,
+    /** Eigenes Leuchten (Cyan wie im Logo) – unter dem Auto und in der Leiste unten. */
+    val glow: Color,
     /** Hintergrund von Fortschrittsbalken, Ringen, Rahmen kleiner Knöpfe. */
     val track: Color,
     /** Gedämpfte Balken im Diagramm. */
@@ -47,50 +49,54 @@ data class AppColors(
     val mapBlock: Color,
 )
 
+// Dunkel: echtes Schwarz wie bei Apple und BMW, Karten in Apples Graustufen, Systemfarben für Status
 val DarkAppColors = AppColors(
     isDark = true,
-    bg = Color(0xFF090D12),
-    card = Color(0xFF121922),
-    border = Color(0xFF202B36),
-    nav = Color(0xFF0E141B),
-    text = Color(0xFFF3F6F9),
-    muted = Color(0xFF9FADBC),
-    subtle = Color(0xFFC3CED9),
-    accent = Color(0xFF7CCBF5),
-    onAccent = Color(0xFF071018),
-    track = Color(0xFF26313D),
-    barDim = Color(0xFF355B74),
-    segmentOn = Color(0xFF26394A),
-    ok = Color(0xFF6FD49B),
-    warn = Color(0xFFF2B35B),
-    bad = Color(0xFFF07178),
-    mapBg = Color(0xFF172230),
-    mapRoad = Color(0xFF314153),
-    mapRoadMinor = Color(0xFF253343),
-    mapBlock = Color(0xFF1D2C3B),
+    bg = Color(0xFF000000),
+    card = Color(0xFF1C1C1E),
+    border = Color(0x1AFFFFFF),
+    nav = Color(0xFF0B0B0C),
+    text = Color(0xFFFFFFFF),
+    muted = Color(0xFF8E8E93),
+    subtle = Color(0xFFC7C7CC),
+    accent = Color(0xFF0A84FF),
+    onAccent = Color(0xFFFFFFFF),
+    glow = Color(0xFF64D2FF),
+    track = Color(0xFF2C2C2E),
+    barDim = Color(0xFF1F3A5C),
+    segmentOn = Color(0xFF636366),
+    ok = Color(0xFF30D158),
+    warn = Color(0xFFFF9F0A),
+    bad = Color(0xFFFF453A),
+    mapBg = Color(0xFF1C1C1E),
+    mapRoad = Color(0xFF3A3A3C),
+    mapRoadMinor = Color(0xFF2C2C2E),
+    mapBlock = Color(0xFF242426),
 )
 
+// Hell: Apples gruppierte Listen – hellgrauer Grund, weiße Karten
 val LightAppColors = AppColors(
     isDark = false,
-    bg = Color(0xFFEEF1F4),
+    bg = Color(0xFFF2F2F7),
     card = Color(0xFFFFFFFF),
-    border = Color(0xFFDDE3E9),
-    nav = Color(0xFFFFFFFF),
-    text = Color(0xFF101418),
-    muted = Color(0xFF52606D),
-    subtle = Color(0xFF3B4650),
-    accent = Color(0xFF0B62B0),
+    border = Color(0x14000000),
+    nav = Color(0xFFF9F9FB),
+    text = Color(0xFF000000),
+    muted = Color(0xFF6C6C70),
+    subtle = Color(0xFF3C3C43),
+    accent = Color(0xFF007AFF),
     onAccent = Color(0xFFFFFFFF),
-    track = Color(0xFFE2E8EE),
-    barDim = Color(0xFFA9C4DD),
-    segmentOn = Color(0xFFDCE7F2),
-    ok = Color(0xFF1E8A4A),
-    warn = Color(0xFFB26A00),
-    bad = Color(0xFFC62828),
-    mapBg = Color(0xFFDDE5EC),
+    glow = Color(0xFF32ADE6),
+    track = Color(0xFFE5E5EA),
+    barDim = Color(0xFFB3D4FF),
+    segmentOn = Color(0xFFFFFFFF),
+    ok = Color(0xFF248A3D),
+    warn = Color(0xFFC93400),
+    bad = Color(0xFFD70015),
+    mapBg = Color(0xFFE5E5EA),
     mapRoad = Color(0xFFFFFFFF),
-    mapRoadMinor = Color(0xFFF4F7FA),
-    mapBlock = Color(0xFFCAD6E0),
+    mapRoadMinor = Color(0xFFF2F2F7),
+    mapBlock = Color(0xFFD1D1D6),
 )
 
 val LocalAppColors = staticCompositionLocalOf { DarkAppColors }

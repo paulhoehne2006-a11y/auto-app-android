@@ -97,33 +97,23 @@ fun StartScreen(
             trailing = { IconCircleButton(AppIcons.Settings, "Einstellungen", onOpenSettings) },
         )
 
-        // 2. Fotokarte
-        val photoShape = RoundedCornerShape(24.dp)
-        val gradient = if (c.isDark) {
-            Brush.radialGradient(listOf(Color(0xFF243445), Color(0xFF111922), Color(0xFF0D131A)))
-        } else {
-            Brush.radialGradient(listOf(c.card, c.bg))
-        }
+        // 2. Das Auto frei auf dem Hintergrund (wie in der BMW-App), darunter ein cyanfarbenes Leuchten
         Box(
-            Modifier.fillMaxWidth().height(196.dp)
-                .clip(photoShape)
-                .background(gradient)
-                .border(1.dp, c.border, photoShape),
+            Modifier.fillMaxWidth().height(230.dp),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            // Leuchten unter dem Auto, solange der Adapter verbunden ist
-            if (obd.conn == ConnState.CONNECTED) {
-                val glow by breathing(0.16f, 0.5f)
-                val accent = c.accent
-                Box(Modifier.matchParentSize().drawBehind {
-                    val w = size.width
-                    val h = size.height
-                    drawOval(
-                        Brush.radialGradient(listOf(accent.copy(alpha = glow), Color.Transparent), center = Offset(w / 2, h * 0.84f), radius = w * 0.42f),
-                        topLeft = Offset(w * 0.08f, h * 0.64f), size = Size(w * 0.84f, h * 0.38f),
-                    )
-                })
-            }
+            // Leuchten unter dem Auto: ruhig, atmet stärker, solange der Adapter verbunden ist
+            val live = obd.conn == ConnState.CONNECTED
+            val glow by breathing(if (live) 0.22f else 0.10f, if (live) 0.55f else 0.18f, if (live) 1600 else 3200)
+            val glowColor = c.glow
+            Box(Modifier.matchParentSize().drawBehind {
+                val w = size.width
+                val h = size.height
+                drawOval(
+                    Brush.radialGradient(listOf(glowColor.copy(alpha = glow), Color.Transparent), center = Offset(w / 2, h * 0.86f), radius = w * 0.46f),
+                    topLeft = Offset(w * 0.04f, h * 0.62f), size = Size(w * 0.92f, h * 0.44f),
+                )
+            })
             // Das Auto fährt beim Öffnen herein
             val drive = remember { Animatable(0f) }
             LaunchedEffect(Unit) { drive.animateTo(1f, tween(1200, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))) }
@@ -136,7 +126,7 @@ fun StartScreen(
                         translationX = (1f - drive.value) * -size.width * 0.75f
                         alpha = (drive.value * 1.8f).coerceAtMost(1f)
                     }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
                 alignment = Alignment.BottomCenter,
             )
         }
@@ -221,7 +211,8 @@ fun StartScreen(
             },
             saved?.takeIf { !connected }?.let { "Werte vom Adapter ${ageText(it.time)}" },
         ).joinToString(" · ")
-        if (adapterLine.isNotEmpty()) Text(adapterLine, color = c.muted, fontSize = 12.sp)
+        if (obd.conn == ConnState.CONNECTING) LoadingRow(adapterLine, c.muted)
+        else if (adapterLine.isNotEmpty()) Text(adapterLine, color = c.muted, fontSize = 12.sp)
 
         // 5. Nächste Erinnerung
         val next = data.reminders.minByOrNull { it.due }
@@ -301,7 +292,7 @@ private fun ParkingCard(parking: Parking?, store: AppStore) {
                     Text("Kein Parkplatz gespeichert", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     Text("Die App speichert den Standort, wenn du den Adapter trennst.", color = c.muted, fontSize = 12.sp)
                 }
-                if (busy) Text("Standort wird ermittelt …", color = c.accent, fontSize = 12.sp)
+                if (busy) LoadingRow("Standort wird ermittelt …")
                 message?.let { Text(it, color = c.warn, fontSize = 12.sp) }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

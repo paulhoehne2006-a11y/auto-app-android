@@ -45,6 +45,7 @@ fun AccountCard(sync: SyncManager) {
                 AppTextField(email, { email = it.trim() }, "E-Mail", keyboardType = KeyboardType.Email)
                 AppTextField(password, { password = it }, "Passwort (mind. 6 Zeichen)", password = true)
                 val ready = !s.busy && "@" in email && password.length >= 6
+                if (s.busy) LoadingRow("Bitte warten …")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PillButton(
                         if (s.busy) "Bitte warten …" else "Anmelden",
@@ -69,6 +70,7 @@ fun AccountCard(sync: SyncManager) {
                     },
                     trailingColor = if (s.error == null) c.ok else c.warn,
                 )
+                if (s.busy) LoadingRow("Daten werden abgeglichen …")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PillButton(
                         "Jetzt abgleichen", onClick = { scope.launch { sync.syncNow() } },
