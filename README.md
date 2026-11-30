@@ -204,6 +204,9 @@ neuere Änderung, Gelöschtes bleibt gelöscht. Hell/Dunkel und der gemerkte Ada
    Danach bietet der Update-Knopf sie zum Download an. Für Konto & Abgleich in den Dateien unter
    *Settings → Secrets → Actions* `SUPABASE_URL` und `SUPABASE_KEY` (publishable) hinterlegen.
    Die APK ist mit einem Debug-Schlüssel signiert; eine selbst gebaute Version vorher deinstallieren.
+   Startet der Workflow nach dem Tag-Push nicht, von Hand: `gh workflow run release.yml -f tag=vX.Y.Z`.
+   Wer Änderungen an `.github/workflows/` pusht, braucht im GitHub-Zugang das Recht `workflow`
+   (`gh auth refresh -h github.com -s workflow`).
 4. iPhone: `scripts/iphone-install.sh`.
 
 ---
@@ -272,6 +275,14 @@ Plattform-Code: `mobileMain/BleTransport.kt` (Bluetooth LE für iOS und Android)
    - Reichweite: `ATSH714`, dann `222294`
    - Filter für UDS-Antworten: Motor `ATCRA7E8`, Kombiinstrument `ATCRA77E`
    - Verbrauch: nur Luftmasse (`0110`), daraus lässt sich der Verbrauch schätzen
-3. ~~Release-Workflow~~ erledigt, siehe [Neue Version veröffentlichen](#neue-version-veröffentlichen).
+3. **Release-Dateien:** Workflow steht, Release 1.2.0 ist auf GitHub, aber ohne Dateien (30.11.2026): Android scheitert
+   schon beim Testen, Windows und Mac beim Bauen. Wird erst angegangen, wenn OBD mit einem echten Adapter läuft.
+   Bis dahin meldet der Update-Knopf die neue Version, bietet aber nichts zum Herunterladen an.
 4. **Android: klassische Bluetooth-Adapter (SPP)** – viele günstige ELM327 sind kein BLE. Geht nur unter Android, nicht auf dem iPhone.
 5. **TestFlight** (braucht bezahltes Apple-Entwicklerkonto): Updates ohne Kabel, keine 7-Tage-Grenze.
+
+### Für später
+
+- **Mitteilungen:** seltene, einfache Meldung auf dem Handy, wenn neue Daten in der App sind (höchstens eine pro Fahrt bzw. Tag).
+- **Bild oben:** standardmäßig ein Logo im gezeichneten Stil von `golf_3.png`. Dazu ein hinterlegter KI-Prompt, mit dem man
+  ein eigenes Auto im selben Stil erzeugt und einsetzt; das Golf-Bild dient als Beispiel.
