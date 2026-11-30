@@ -25,6 +25,27 @@ object VwTests {
     )
 
     /**
+     * Mögliche Kennungen für Kilometerstand, Tank und Reichweite bei VW-Konzern-Autos (MQB/PQ).
+     * F4xx sind die OBD-Standardwerte über UDS (F4A6 = Kilometerstand, F42F = Tank).
+     * Die Suche probiert alle durch und zeigt, welche das Auto liefert.
+     */
+    val candidates = listOf(
+        VwTest("Kilometerstand (Motor, Standard)", "7E0", "7E8", "F4A6"),
+        VwTest("Tank (Motor, Standard)", "7E0", "7E8", "F42F"),
+        VwTest("Kilometerstand (Motor)", "7E0", "7E8", "295A"),
+        VwTest("Kilometerstand (Motor 2)", "7E0", "7E8", "2203"),
+        VwTest("Kilometerstand (Kombi)", "714", "77E", "2203"),
+        VwTest("Kilometerstand (Kombi 2)", "714", "77E", "295A"),
+        VwTest("Tank (Kombi)", "714", "77E", "2206"),
+        VwTest("Tank Liter (Kombi)", "714", "77E", "2209"),
+        VwTest("Reichweite (Kombi)", "714", "77E", "2294"),
+        VwTest("Reichweite (Kombi 2)", "714", "77E", "2296"),
+        VwTest("Kilometerstand (Gateway)", "710", "77A", "2203"),
+        VwTest("Kilometerstand (Gateway 2)", "710", "77A", "295A"),
+        VwTest("Service-Intervall (Kombi)", "714", "77E", "2203"),
+    ).distinctBy { it.header + it.did }
+
+    /**
      * Wertet eine Antwort aus. Positiv: „62 <DID> <Daten>“. Negativ: „7F 22 <Code>“.
      * Liefert eine lesbare Zeile für die Konsole.
      */

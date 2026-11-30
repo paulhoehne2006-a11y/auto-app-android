@@ -279,6 +279,7 @@ private fun ConsoleCard(state: ObdUiState, c: ObdController) {
             color = C.muted, fontSize = 12.sp,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { c.runVwScan() }, enabled = connected) { Text("Alle Kennungen suchen", fontSize = 12.sp) }
             VwTests.all.forEach { t ->
                 OutlinedButton(onClick = { c.runVwTest(t) }, enabled = connected) {
                     Text(t.label, color = if (connected) C.text else C.muted, fontSize = 12.sp)

@@ -481,6 +481,25 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
     }
 
     /** Befehle laufen über die Sperre im [Elm327] nacheinander, auch neben den Live-Werten. */
+    /** Probiert alle [VwTests.candidates] durch, je Steuergerät einmal Adresse setzen. Nur lesend. */
+    fun runVwScan() = withElm { e ->
+        log("— Suche VW-Kennungen (nur lesen) —")
+        val hits = mutableListOf<String>()
+        for ((key, tests) in VwTests.candidates.groupBy { it.header to it.filter }) {
+            val answers = e.sendAll(
+                listOf("ATSH${key.first}", "ATCRA${key.second}") + tests.map { "22${it.did}" },
+                finally = VwTests.reset,
+            )
+            tests.forEachIndexed { i, t ->
+                val line = VwTests.describe(t, answers[i + 2])
+                log(line)
+                if (line.startsWith("✓")) hits += line
+            }
+        }
+        log(if (hits.isEmpty()) "Suche fertig: keine Kennung geliefert." else "Suche fertig – gefunden:")
+        hits.forEach(::log)
+    }
+
     private fun withElm(block: suspend (Elm327) -> Unit) {
         val e = elm ?: run { _state.update { it.copy(error = "Nicht verbunden") }; return }
         scope.launch {
