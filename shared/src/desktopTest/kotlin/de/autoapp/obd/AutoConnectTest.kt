@@ -20,6 +20,8 @@ import kotlin.test.assertTrue
 private class FakeCar : ObdTransport {
     override val description = "Test-Adapter"
     @Volatile var ignition = true
+    /** Steuergerät-Adresse (ATSH); ATD/ATZ setzen zurück. Mode 01 antwortet nur auf der Standardadresse. */
+    @Volatile var header = "7DF"
     val gone = CompletableDeferred<Unit>()
     val commands = mutableListOf<String>()
     private val out = Channel<ByteArray>(Channel.UNLIMITED)
@@ -32,7 +34,12 @@ private class FakeCar : ObdTransport {
     override suspend fun write(data: ByteArray) {
         val cmd = data.decodeToString().trim()
         synchronized(commands) { commands += cmd }
+        if (cmd.startsWith("ATSH")) header = cmd.removePrefix("ATSH")
+        if (cmd == "ATD" || cmd == "ATZ") header = "7DF"
         val reply = when {
+            cmd == "ATAR" -> "?" // wie der Carly: kennt ATAR nicht
+            cmd.startsWith("22") -> if (header == "714" && cmd == "222203") "62 22 03 00 01 E2 40" else "7F 22 31"
+            header != "7DF" -> "NO DATA"
             cmd == "ATZ" -> "ELM327 v1.5"
             cmd == "ATI" -> "ELM327 v1.5"
             cmd == "ATRV" -> if (ignition) "14.2V" else "12.5V"
@@ -74,6 +81,21 @@ class AutoConnectTest {
     private suspend fun waitFor(what: String, cond: () -> Boolean) {
         withTimeout(10_000) { while (!cond()) delay(20) }
         assertTrue(cond(), what)
+    }
+
+    @Test
+    fun kennungssucheFindetKilometerstandUndSetztZurueck() = withController { obd, car, _ ->
+        waitFor("Steuergerät online") { obd.state.value.ecuOnline }
+        obd.runVwScan()
+        waitFor("Suche fertig") { obd.state.value.log.any { it.startsWith("Suche fertig") } }
+        val log = obd.state.value.log
+        assertTrue(log.any { it.startsWith("✓ Kilometerstand (Kombi)") }, log.joinToString("\n"))
+        assertTrue(log.count { it.startsWith("✓") } == 2, "nur der Treffer (+ Wiederholung in der Liste): " + log.joinToString("\n"))
+        assertEquals("7DF", car.header, "Adresse nach der Suche zurückgesetzt")
+        // Danach laufen die normalen Werte weiter
+        val before = synchronized(car.commands) { car.commands.size }
+        waitFor("Live-Werte nach der Suche") { synchronized(car.commands) { car.commands.drop(before).any { it == "010C" } } }
+        assertTrue(obd.state.value.live.any { it.pid == ObdPids.RPM && it.value == 750.0 }, "Drehzahl kommt nach der Suche")
     }
 
     @Test
