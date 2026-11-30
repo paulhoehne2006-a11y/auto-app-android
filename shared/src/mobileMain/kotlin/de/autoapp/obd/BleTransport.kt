@@ -252,7 +252,7 @@ class BleDiscovery : AdapterDiscovery {
                 kind = AdapterKind.BLE,
                 // 127 heißt bei iOS „unbekannt“
                 rssi = adv.rssi.takeIf { it < 0 },
-                createTransport = { BleTransport(Peripheral(adv), name) },
+                createTransport = { bleTransport(adv.identifier.toString(), name) { Peripheral(adv) } },
             )
         }
 }
@@ -264,4 +264,7 @@ actual fun platformDiscovery(): AdapterDiscovery? = BleDiscovery()
  * beim System liegen, bis der Adapter erreichbar ist (auch wenn die App im Hintergrund ist).
  */
 actual fun reconnectTransport(adapter: RememberedAdapter): ObdTransport? =
-    if (adapter.kind == AdapterKind.BLE) BleTransport(Peripheral(adapter.id.toIdentifier()), adapter.name) else null
+    if (adapter.kind == AdapterKind.BLE) bleTransport(adapter.id, adapter.name) { Peripheral(adapter.id.toIdentifier()) } else null
+
+/** iPhone: eigene CoreBluetooth-Anbindung ([IosBleTransport]); Android: Kable ([BleTransport]). */
+internal expect fun bleTransport(id: String, name: String, kable: () -> Peripheral): ObdTransport
