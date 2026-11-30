@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.autoapp.obd.data.AppData
 import de.autoapp.obd.data.AppStore
+import de.autoapp.obd.data.DocumentAi
+import de.autoapp.obd.data.fillIfBlank
 import de.autoapp.obd.data.Invoice
 import de.autoapp.obd.data.InvoiceCategory
 import de.autoapp.obd.data.Invoices
@@ -39,6 +42,7 @@ import de.autoapp.obd.data.parseGermanDate
 import de.autoapp.obd.data.parseGermanNumber
 import de.autoapp.obd.data.today
 import de.autoapp.obd.rememberDocumentPicker
+import kotlinx.coroutines.launch
 
 /** Wo man im Reiter „Rechnungen“ gerade ist. */
 private sealed interface RView {
@@ -302,8 +306,25 @@ private fun InvoiceForm(
     val kept = remember { mutableStateListOf<de.autoapp.obd.data.Attachment>().also { l -> existing?.let { l.addAll(it.files) } } }
     val added = remember { mutableStateListOf<PickedFile>().also { it.addAll(initialFiles) } }
 
+    val scope = rememberCoroutineScope()
+    val ai = rememberDocumentAi(store, "invoice") { text ->
+        val d = DocumentAi.parseInvoice(text)
+        var n = 0
+        fun fill(cur: String, v: String?, set: (String) -> Unit) { val nv = fillIfBlank(cur, v); if (nv != cur) { set(nv); n++ } }
+        fill(title, d.title) { title = it }
+        if (existing == null) d.invoiceDate?.de()?.takeIf { it != date }?.let { date = it; n++ }
+        if (category == InvoiceCategory.SONSTIGES) d.invoiceCategory?.takeIf { it != category }?.let { category = it; n++ }
+        fill(amount, d.amount?.de(2)) { amount = it }
+        fill(vendor, d.vendor) { vendor = it }
+        fill(number, d.invoiceNumber) { number = it }
+        fill(km, d.odometerKm?.toString()) { km = it }
+        n
+    }
+    fun readWithAi() { scope.launch { ai.run(store.pickedFilesOf(kept, added)) } }
+    LaunchedEffect(Unit) { if (existing == null && initialFiles.isNotEmpty()) ai.run(initialFiles) }
+
     val picker = rememberDocumentPicker(
-        onPicked = { files -> if (files.isNotEmpty()) { error = null; added.addAll(files) } },
+        onPicked = { files -> if (files.isNotEmpty()) { error = null; added.addAll(files); if (existing == null) readWithAi() } },
         onError = { error = it },
     )
 
@@ -348,6 +369,7 @@ private fun InvoiceForm(
                 onRemovePicked = { added.remove(it) },
             )
             PickerButtons(picker)
+            DocumentAiBar(ai, hasFiles = kept.isNotEmpty() || added.isNotEmpty(), onRun = ::readWithAi)
         }
 
         AppCard {

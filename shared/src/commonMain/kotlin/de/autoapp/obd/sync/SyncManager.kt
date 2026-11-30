@@ -162,6 +162,22 @@ class SyncManager(
         return false
     }
 
+    // ---------- KI-Auslesen ----------
+
+    /** Liest Seiten mit der KI aus. Braucht ein angemeldetes Konto. Wirft [SyncException] mit Meldung auf Deutsch. */
+    suspend fun readDocument(kind: String, files: List<de.autoapp.obd.data.PickedFile>): String {
+        val a = api ?: throw SyncException("KI-Auslesen ist nicht eingerichtet (Supabase fehlt in dieser Version).")
+        val s = mutex.withLock {
+            var s = session ?: throw SyncException("Zum KI-Auslesen bitte unter Einstellungen › Konto anmelden.")
+            if (s.expiresAt - 60 < Clock.System.now().epochSeconds) {
+                s = a.refresh(s)
+                setSession(s)
+            }
+            s
+        }
+        return a.readDocument(s, kind, files)
+    }
+
     // ---------- Anmeldung auf dem Gerät merken ----------
 
     private fun loadSession(): Session? = runCatching {

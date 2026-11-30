@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.autoapp.obd.data.AppData
 import de.autoapp.obd.data.AppStore
+import de.autoapp.obd.data.DocumentAi
+import de.autoapp.obd.data.fillIfBlank
 import de.autoapp.obd.data.ApprovalType
 import de.autoapp.obd.data.Attachment
 import de.autoapp.obd.data.Part
@@ -42,6 +45,7 @@ import de.autoapp.obd.data.parseGermanDate
 import de.autoapp.obd.data.parseGermanNumber
 import de.autoapp.obd.data.status
 import de.autoapp.obd.rememberDocumentPicker
+import kotlinx.coroutines.launch
 
 /** Wo man im Reiter „ABE“ gerade ist. */
 private sealed interface AView {
@@ -380,8 +384,31 @@ private fun PartForm(
     val kept = remember { mutableStateListOf<Attachment>().also { l -> existing?.let { l.addAll(it.files) } } }
     val added = remember { mutableStateListOf<PickedFile>().also { it.addAll(initialFiles) } }
 
+    val scope = rememberCoroutineScope()
+    val ai = rememberDocumentAi(store, "part") { text ->
+        val d = DocumentAi.parsePart(text)
+        var n = 0
+        fun fill(cur: String, v: String?, set: (String) -> Unit) { val nv = fillIfBlank(cur, v); if (nv != cur) { set(nv); n++ } }
+        fill(name, d.name) { name = it }
+        if (category == PartCategory.SONSTIGES) d.partCategory?.takeIf { it != category }?.let { category = it; n++ }
+        fill(manufacturer, d.manufacturer) { manufacturer = it }
+        fill(partNumber, d.partNumber) { partNumber = it }
+        if (existing == null) d.approvalType?.takeIf { it != approval }?.let { approval = it; n++ }
+        fill(approvalNumber, d.approvalNumber) { approvalNumber = it }
+        fill(conditions, d.conditions) { conditions = it }
+        if (d.inspectionRequired == true && !inspection) { inspection = true; n++ }
+        fill(inspectedOn, d.inspectedDate?.de()) { inspectedOn = it }
+        fill(inspector, d.inspector) { inspector = it }
+        fill(boughtOn, d.boughtDate?.de()) { boughtOn = it }
+        fill(price, d.price?.de(2)) { price = it }
+        fill(seller, d.seller) { seller = it }
+        n
+    }
+    fun readWithAi() { scope.launch { ai.run(store.pickedFilesOf(kept, added)) } }
+    LaunchedEffect(Unit) { if (existing == null && initialFiles.isNotEmpty()) ai.run(initialFiles) }
+
     val picker = rememberDocumentPicker(
-        onPicked = { files -> if (files.isNotEmpty()) { error = null; added.addAll(files) } },
+        onPicked = { files -> if (files.isNotEmpty()) { error = null; added.addAll(files); if (existing == null) readWithAi() } },
         onError = { error = it },
     )
     val needsInspection = inspection || approval.alwaysNeedsInspection
@@ -437,6 +464,7 @@ private fun PartForm(
             Label("Dokumente")
             PageStrip(store, kept, added, onRemoveExisting = { kept.remove(it) }, onRemovePicked = { added.remove(it) })
             PickerButtons(picker)
+            DocumentAiBar(ai, hasFiles = kept.isNotEmpty() || added.isNotEmpty(), onRun = ::readWithAi)
         }
 
         AppCard {
