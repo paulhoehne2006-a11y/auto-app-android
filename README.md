@@ -119,12 +119,10 @@ Alternativ in Xcode: `iosApp/iosApp.xcodeproj` öffnen, oben das iPhone wählen,
 - **WLAN-Adapter:** meist Netz „VLINK“, `192.168.0.10`, Port `35000` (Dialog „WLAN-Adapter“).
 - **Simulator:** kein Bluetooth, Demo-Modus nutzen. Demo-Werte sind Beispielwerte.
 
-**Carly-Adapter** (`CarlyFBF474`, Bluetooth LE, Kanal `FFE1`, TI-Chip mit OAD-Dienst): Stand 30.11.2026 steht die
-Verbindung stabil, das Mithören ist bestätigt, die Befehle kommen an – der Adapter schickt aber kein einziges Byte zurück,
-auch nicht auf `ATI`, nicht mit `\r\n` und auch nicht auf den Firmware-Kanälen (`f000ffc1/2`, letzter Test im Auto
-mit ausgestecktem Adapter). Er gilt damit als **nicht kompatibel**. Lesezugriffe (Geräteinfo) ließen ihn hängen und werden nicht mehr gemacht. Laut Nutzerberichten
-sind manche Carly-Adapter auf die Carly-App beschränkt. Bleibt er stumm, zeigt die App das klar an. **Sicher kompatibel:**
-vLinker MC+, OBDLink CX, Vgate iCar Pro BLE (alle Bluetooth LE, ELM327).
+**Carly-Adapter** (`CarlyFBF474`, Bluetooth LE, Kanal `FFE1`, ELM327 v1.4): **läuft** (30.11.2026). Mit der
+Bluetooth-Bibliothek Kable kamen auf dem iPhone nie Antworten an (auch Lesezugriffe hingen), obwohl Car Scanner sofort
+„ELM327 v1.4“ bekam. Seitdem nutzt die App auf dem iPhone Apples CoreBluetooth direkt (`IosBleTransport.kt`); Android bleibt
+bei Kable. Der Carly kennt `ATAR` nicht („ERROR 1002“), deshalb setzt die App nach VW-Tests mit `ATD` zurück.
 
 ### So verbindet die App
 
@@ -267,10 +265,10 @@ Plattform-Code: `mobileMain/BleTransport.kt` (Bluetooth LE für iOS und Android)
 
 ## Nächste Schritte
 
-1. **Echten Adapter testen:** Carly bleibt stumm, auch nach allen Versuchen (30.11.2026). Nächster Schritt: einen
-   kompatiblen Adapter nehmen (vLinker MC+, OBDLink CX oder Vgate iCar Pro BLE) und damit verbinden und VW-Werte testen.
+1. **Live-Werte mit dem Carly prüfen** (Verbindung steht seit 30.11.2026, Spannung und Mode 01 kommen an).
 2. **VW-spezifische Werte testen:** Knöpfe in der Konsole („VW-Werte testen“) stellen die Adresse ein, fragen ab,
-   setzen zurück und zeigen ✓/✗ mit Grund. Ergebnisse am Golf noch offen. Die Befehle von Hand:
+   setzen zurück und zeigen ✓/✗ mit Grund. Am Golf (MQB, EA288) liefern alle vier Kennungen `7F 22 31`
+   (nicht unterstützt) – die richtigen Kennungen müssen noch gefunden werden. Die Befehle von Hand:
    - Kilometerstand: `ATSH7E0`, dann `22295A`
    - Tankfüllstand: `ATSH7E0`, dann `222206` (Kombiinstrument: `ATSH714`, dann `222206`)
    - Reichweite: `ATSH714`, dann `222294`

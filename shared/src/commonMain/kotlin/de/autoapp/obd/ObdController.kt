@@ -473,7 +473,9 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
         log("— Test: ${test.label} —")
         val answers = e.sendAll(
             listOf("ATSH${test.header}", "ATCRA${test.filter}", "22${test.did}"),
-            finally = listOf("ATAR", "ATSH7DF"),
+            // Zurück auf Standard: ATD setzt Adresse und Empfangsfilter zurück (ATAR kennt z. B. der Carly nicht,
+            // dann bliebe der Filter auf dem Steuergerät stehen), danach dieselben Einstellungen wie beim Verbinden
+            finally = VwTests.reset,
         )
         log(VwTests.describe(test, answers.last()))
     }
