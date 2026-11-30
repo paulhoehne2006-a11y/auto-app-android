@@ -6,7 +6,7 @@ Dazu kommen Tankbuch, Serviceheft, Rechnungen, ABE-Papiere, Parkplatz und ein Ab
 
 > `CLAUDE_4.md` schlägt Flutter vor. Entschieden wurde für Kotlin Multiplatform. Dieses README beschreibt den aktuellen Stand.
 
-**Aktuelle Version:** 1.1.0 ([Releases](https://github.com/tn082k6/auto-app/releases))
+**Aktuelle Version:** 1.2.0 ([Releases](https://github.com/tn082k6/auto-app/releases))
 
 ---
 
