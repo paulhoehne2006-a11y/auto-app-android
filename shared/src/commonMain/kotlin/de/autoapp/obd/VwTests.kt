@@ -14,6 +14,9 @@ data class VwTest(
 )
 
 object VwTests {
+    /** Nach jedem Test: Adapter auf Standard (Adresse, Filter) und wieder wie beim Verbinden einstellen. */
+    val reset = listOf("ATD", "ATE0", "ATL0", "ATS0", "ATH0")
+
     val all = listOf(
         VwTest("Kilometerstand (Motor)", "7E0", "7E8", "295A"),
         VwTest("Tank (Motor)", "7E0", "7E8", "2206"),

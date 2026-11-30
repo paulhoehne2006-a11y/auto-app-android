@@ -9,7 +9,7 @@ class VwTestsTest {
     @Test
     fun alleBefehleSindNurLesend() {
         VwTests.all.forEach { t ->
-            listOf("ATSH${t.header}", "ATCRA${t.filter}", "22${t.did}", "ATAR", "ATSH7DF").forEach(ReadOnlyGuard::check)
+            (listOf("ATSH${t.header}", "ATCRA${t.filter}", "22${t.did}") + VwTests.reset).forEach(ReadOnlyGuard::check)
         }
     }
 
