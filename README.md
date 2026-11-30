@@ -119,22 +119,25 @@ Alternativ in Xcode: `iosApp/iosApp.xcodeproj` öffnen, oben das iPhone wählen,
 - **WLAN-Adapter:** meist Netz „VLINK“, `192.168.0.10`, Port `35000` (Dialog „WLAN-Adapter“).
 - **Simulator:** kein Bluetooth, Demo-Modus nutzen. Demo-Werte sind Beispielwerte.
 
-**Carly-Adapter** (`CarlyFBF474`, Bluetooth LE, Kanal `FFE1`): funktioniert mit Car Scanner. In dieser App kam
-bis 29.11.2026 keine Antwort, die Verbindung riss während der Suche ab. Die Kanalsuche ist deshalb umgebaut (siehe unten),
-Test am Auto steht noch aus. Zur Diagnose: Konsole → „kopieren“.
+**Carly-Adapter** (`CarlyFBF474`, Bluetooth LE, Kanal `FFE1`, TI-Chip mit OAD-Dienst): Stand 30.11.2026 steht die
+Verbindung stabil, das Mithören ist bestätigt, die Befehle kommen an – der Adapter schickt aber kein einziges Byte zurück,
+auch nicht auf `ATI`. Lesezugriffe (Geräteinfo) ließen ihn hängen und werden nicht mehr gemacht. Laut Nutzerberichten
+sind manche Carly-Adapter auf die Carly-App beschränkt. Bleibt er stumm, zeigt die App das klar an. **Sicher kompatibel:**
+vLinker MC+, OBDLink CX, Vgate iCar Pro BLE (alle Bluetooth LE, ELM327).
 
 ### So verbindet die App
 
 Die Bluetooth-Kanäle sind je Hersteller verschieden. Die App kennt die üblichen (vLinker `18F0`, OBDLink/Veepeak `FFF0`,
 Klone/Carly `FFE0`, Vgate `E7810A71`), probiert aber jeden Schreibkanal aus:
 
-1. Auf allen Notify-Kanälen mithören, warten bis iOS das bestätigt, dann 1 s Pause (manche Chips brauchen das).
-2. Je Kanal, erst ohne, dann mit Schreibbestätigung: `ATI`, `ATE0`, zuletzt `ATZ`. Der Kanal mit Antwort wird genommen.
+1. Auf allen Notify-Kanälen mithören, warten bis iOS das bestätigt, dann 2 s Pause (manche Chips brauchen das).
+2. Je Kanal, erst ohne, dann mit Schreibbestätigung: `ATI`, `ATE0`, zuletzt `ATZ`; danach `ATI`/`ATE0` mit Zeilenende
+   `\r\n` (manche ARM-Adapter). Der Kanal mit Antwort wird genommen, sonst klare Fehlermeldung statt Endlos-Warten.
 3. Trennt der Adapter dabei (manche starten bei `ATZ` komplett neu), verbindet die App einmal neu und sucht weiter.
 4. Danach Initialisierung ohne Neustart: `ATI` und `ATD` statt `ATZ` (nur wenn `ATI` nichts liefert, doch `ATZ`).
 
-Die Konsole zeigt Hersteller, Modell und Firmware (Dienst `180A`), alle Kanäle, jeden Versuch, rohe Antworten und
-wann und warum die Verbindung abreißt.
+Es wird nie ein Wert per Lesezugriff abgefragt (der Carly-Adapter hing daran). Die Konsole zeigt alle Kanäle, jeden
+Versuch, rohe Antworten und wann und warum die Verbindung abreißt.
 
 ### Adapter dauerhaft im Auto
 
@@ -260,7 +263,7 @@ Plattform-Code: `mobileMain/BleTransport.kt` (Bluetooth LE für iOS und Android)
 
 ## Nächste Schritte
 
-1. **Carly-Adapter am Auto testen** mit der neuen Kanalsuche (Konsole kopieren und auswerten).
+1. **Carly-Adapter:** letzter Versuch mit `\r\n`. Bleibt er stumm, einen der kompatiblen Adapter nehmen (siehe Adapter).
 2. **VW-spezifische Werte testen:** Knöpfe in der Konsole („VW-Werte testen“) stellen die Adresse ein, fragen ab,
    setzen zurück und zeigen ✓/✗ mit Grund. Ergebnisse am Golf noch offen. Die Befehle von Hand:
    - Kilometerstand: `ATSH7E0`, dann `22295A`

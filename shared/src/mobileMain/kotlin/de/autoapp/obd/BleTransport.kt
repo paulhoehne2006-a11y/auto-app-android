@@ -43,6 +43,8 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
     private val observers = mutableListOf<Job>()
     private var writeChar: DiscoveredCharacteristic? = null
     private var writeType = WriteType.WithResponse
+    /** Manche Adapter mit eigenem ARM-Chip erwarten „\r\n“ statt nur „\r“ am Zeilenende. */
+    private var crlf = false
     private var log: (String) -> Unit = {}
 
     /** Während der Kanalsuche landen Antworten hier statt beim ELM327-Treiber. */
@@ -128,7 +130,7 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
             log(if (d.isCompleted) "Mithören aktiv: ${short(uuid(c))}" else "⚠ Mithören auf ${short(uuid(c))} nicht bestätigt")
         }
         // Manche Adapter (z. B. Carly, vLinker) brauchen nach dem Verbinden einen Moment, bis ihr Chip bereit ist
-        delay(1_000)
+        delay(2_000)
 
         // Kanal suchen, auf dem der Adapter antwortet. Reihenfolge: erst harmlose Abfragen (Version, Echo aus),
         // „ATZ“ (Adapter-Neustart) zuletzt – bei manchen Adaptern trennt der Neustart die Bluetooth-Verbindung.
@@ -144,7 +146,13 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
                 if (w.properties.writeWithoutResponse) add(WriteType.WithoutResponse)
                 if (w.properties.write) add(WriteType.WithResponse)
             }
-            for (t in types) for ((cmd, timeout) in probes) {
+            // Erst Standard-Zeilenende „\r“, dann „\r\n“ (ohne zweiten Neustart)
+            val variants = buildList {
+                for (t in types) probes.forEach { add(Triple(t, it, false)) }
+                for (t in types) probes.filter { it.first != "ATZ" }.forEach { add(Triple(t, it, true)) }
+            }
+            for ((t, pr, withLf) in variants) {
+                val (cmd, timeout) = pr
                 if (peripheral.state.value is State.Disconnected) {
                     if (reconnected) {
                         log("⚠ Adapter hat die Verbindung erneut getrennt – Suche abgebrochen")
@@ -158,13 +166,14 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
                 }
                 if (reconnected && cmd == "ATZ") continue // kein zweiter Neustart
                 while (p.tryReceive().isSuccess) { /* leeren */ }
-                log("→ $cmd über ${short(uuid(w))} (${if (t == WriteType.WithResponse) "mit" else "ohne"} Bestätigung)")
-                val sent = runCatching { peripheral.write(w, "$cmd\r".encodeToByteArray(), t) }
+                log("→ $cmd${if (withLf) "\\r\\n" else ""} über ${short(uuid(w))} (${if (t == WriteType.WithResponse) "mit" else "ohne"} Bestätigung)")
+                val sent = runCatching { peripheral.write(w, "$cmd${if (withLf) "\r\n" else "\r"}".encodeToByteArray(), t) }
                 if (sent.isFailure) { log("  Schreiben fehlgeschlagen: ${sent.exceptionOrNull()?.message}"); continue }
                 val answer = withTimeoutOrNull(timeout) { p.receive() }
                 if (answer == null) { log("  keine Antwort"); continue }
                 writeChar = w
                 writeType = t
+                crlf = withLf
                 found = true
                 // Rest der Antwort abwarten, dann verwerfen
                 withTimeoutOrNull(2_000) { while (true) { if (p.receive().decodeToString().contains('>')) break } }
@@ -177,18 +186,23 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
                 "noch mit ihm verbunden? Bitte ganz schließen und erneut verbinden.")
         }
         if (!found) {
-            writeChar = writeChars.first()
-            writeType = if (writeChars.first().properties.writeWithoutResponse) WriteType.WithoutResponse else WriteType.WithResponse
-            log("⚠ Keine Antwort auf keinem Kanal. Der Adapter spricht vermutlich kein ELM327.")
-        } else {
-            log("Kanal gefunden: ${short(uuid(writeChar!!))} (${if (writeType == WriteType.WithResponse) "mit" else "ohne"} Bestätigung)")
+            log("⚠ Keine Antwort auf keinem Kanal und keiner Schreibart.")
+            throw ObdException(
+                "$name antwortet nicht auf ELM327-Befehle, obwohl die Bluetooth-Verbindung steht. " +
+                    "Andere OBD-Apps (Carly, Car Scanner) ganz schließen und die Zündung einschalten. " +
+                    "Bleibt er stumm, ist er vermutlich auf die eigene App des Herstellers beschränkt " +
+                    "(wird bei manchen Carly-Adaptern berichtet). Sicher kompatibel sind z. B. vLinker MC+, OBDLink CX oder Vgate iCar Pro BLE."
+            )
         }
+        log("Kanal gefunden: ${short(uuid(writeChar!!))} (${if (writeType == WriteType.WithResponse) "mit" else "ohne"} Bestätigung" +
+            "${if (crlf) ", Zeilenende \\r\\n" else ""})")
     }
 
     override suspend fun write(data: ByteArray) {
         val c = writeChar ?: throw ObdException("Nicht verbunden")
+        val payload = if (crlf && data.isNotEmpty() && data.last() == '\r'.code.toByte()) data + '\n'.code.toByte() else data
         // BLE-Pakete klein halten (Standard-MTU 23 → 20 Byte Nutzlast)
-        data.toList().chunked(20).forEach { peripheral.write(c, it.toByteArray(), writeType) }
+        payload.toList().chunked(20).forEach { peripheral.write(c, it.toByteArray(), writeType) }
     }
 
     override suspend fun awaitClosed() {
