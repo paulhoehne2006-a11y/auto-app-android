@@ -99,11 +99,9 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
             val i = known.indexOfFirst { svc(c).startsWith(it.first) && uuid(c).startsWith(pick(it)) }
             return if (i >= 0) i else known.size
         }
-        // Mithören auch auf Firmware-Update-Kanälen (nur Benachrichtigungen einschalten, dort wird nie geschrieben):
-        // manche Adapter schicken ihre Antworten auf einem unerwarteten Kanal.
-        val standard = listOf("00001800", "00001801", "0000180a", "0000180f")
-        val notifyChars = chars.filterNot { c -> standard.any { svc(c).startsWith(it) } }
-            .filter { it.properties.notify || it.properties.indicate }.sortedBy { rank(it) { k -> k.second } }
+        // Nur auf den Datenkanälen mithören, Firmware-Kanäle nie anfassen (so macht es auch Car Scanner,
+        // mit dem der Carly-Adapter nachweislich antwortet)
+        val notifyChars = candidates.filter { it.properties.notify || it.properties.indicate }.sortedBy { rank(it) { k -> k.second } }
         val writeChars = candidates.filter { it.properties.write || it.properties.writeWithoutResponse }.sortedBy { rank(it) { k -> k.third } }
         if (notifyChars.isEmpty()) throw ObdException("Kein Notify-Kanal gefunden – ist das ein BLE-OBD-Adapter?")
         if (writeChars.isEmpty()) throw ObdException("Kein Schreib-Kanal gefunden")
@@ -133,22 +131,19 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
         subscribed.forEach { (c, d) ->
             log(if (d.isCompleted) "Mithören aktiv: ${short(uuid(c))}${if (c !in candidates) " (nur mithören)" else ""}" else "⚠ Mithören auf ${short(uuid(c))} nicht bestätigt")
         }
-        // Manche Adapter (z. B. Carly, vLinker) brauchen nach dem Verbinden einen Moment, bis ihr Chip bereit ist
-        delay(2_000)
-
-        // Kanal suchen, auf dem der Adapter antwortet. Reihenfolge: erst harmlose Abfragen (Version, Echo aus),
-        // „ATZ“ (Adapter-Neustart) zuletzt – bei manchen Adaptern trennt der Neustart die Bluetooth-Verbindung.
-        val probes = listOf("ATI" to 2_000L, "ATE0" to 2_000L, "ATZ" to 4_000L)
+        // Sofort loslegen, ohne Wartezeit: Car Scanner schickt „ATZ“ direkt nach dem Abo, und der Carly-Adapter
+        // antwortet darauf innerhalb einer Sekunde. Trennt ein Adapter beim Neustart, wird unten neu verbunden.
+        val probes = listOf("ATZ" to 3_000L, "ATI" to 2_000L, "ATE0" to 2_000L)
         probes.forEach { ReadOnlyGuard.check(it.first) }
         val p = Channel<ByteArray>(Channel.UNLIMITED)
         probe = p
         var found = false
         var reconnected = false
         search@ for (w in writeChars) {
-            // Die meisten Adapter erwarten „ohne Bestätigung“; mit Bestätigung als zweiter Versuch
+            // Erst „mit Bestätigung“ (wie Car Scanner), dann „ohne“
             val types = buildList {
-                if (w.properties.writeWithoutResponse) add(WriteType.WithoutResponse)
                 if (w.properties.write) add(WriteType.WithResponse)
+                if (w.properties.writeWithoutResponse) add(WriteType.WithoutResponse)
             }
             // Erst Standard-Zeilenende „\r“, dann „\r\n“ (ohne zweiten Neustart)
             val variants = buildList {
