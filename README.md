@@ -121,7 +121,8 @@ Alternativ in Xcode: `iosApp/iosApp.xcodeproj` öffnen, oben das iPhone wählen,
 
 **Carly-Adapter** (`CarlyFBF474`, Bluetooth LE, Kanal `FFE1`, TI-Chip mit OAD-Dienst): Stand 30.11.2026 steht die
 Verbindung stabil, das Mithören ist bestätigt, die Befehle kommen an – der Adapter schickt aber kein einziges Byte zurück,
-auch nicht auf `ATI`. Lesezugriffe (Geräteinfo) ließen ihn hängen und werden nicht mehr gemacht. Laut Nutzerberichten
+auch nicht auf `ATI`, nicht mit `\r\n` und auch nicht auf den Firmware-Kanälen (`f000ffc1/2`, letzter Test im Auto
+mit ausgestecktem Adapter). Er gilt damit als **nicht kompatibel**. Lesezugriffe (Geräteinfo) ließen ihn hängen und werden nicht mehr gemacht. Laut Nutzerberichten
 sind manche Carly-Adapter auf die Carly-App beschränkt. Bleibt er stumm, zeigt die App das klar an. **Sicher kompatibel:**
 vLinker MC+, OBDLink CX, Vgate iCar Pro BLE (alle Bluetooth LE, ELM327).
 
@@ -266,8 +267,8 @@ Plattform-Code: `mobileMain/BleTransport.kt` (Bluetooth LE für iOS und Android)
 
 ## Nächste Schritte
 
-1. **Carly-Adapter:** schweigt auch mit `\r\n` (30.11.2026). Letzte Versuche: Adapter 10 s ausstecken (Chip-Neustart),
-   Mithören auf allen Kanälen. Bleibt er stumm, einen der kompatiblen Adapter nehmen (siehe Adapter).
+1. **Echten Adapter testen:** Carly bleibt stumm, auch nach allen Versuchen (30.11.2026). Nächster Schritt: einen
+   kompatiblen Adapter nehmen (vLinker MC+, OBDLink CX oder Vgate iCar Pro BLE) und damit verbinden und VW-Werte testen.
 2. **VW-spezifische Werte testen:** Knöpfe in der Konsole („VW-Werte testen“) stellen die Adresse ein, fragen ab,
    setzen zurück und zeigen ✓/✗ mit Grund. Ergebnisse am Golf noch offen. Die Befehle von Hand:
    - Kilometerstand: `ATSH7E0`, dann `22295A`
