@@ -48,6 +48,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,6 +68,7 @@ import de.autoapp.obd.ui.AdapterScreen
 import de.autoapp.obd.ui.AppIcons
 import de.autoapp.obd.ui.AbeScreen
 import de.autoapp.obd.ui.AppTheme
+import de.autoapp.obd.ui.LoadingScreen
 import de.autoapp.obd.ui.RechnungenScreen
 import de.autoapp.obd.ui.ServiceScreen
 import de.autoapp.obd.ui.SettingsScreen
@@ -87,8 +91,23 @@ private enum class Overlay { SETTINGS, ADAPTER }
 @Composable
 fun App() {
     remember { trace("App: Komposition beginnt") }
+    // Daten im Hintergrund laden; solange dreht sich der Ladebildschirm
+    val loaded by produceState<AppStore?>(null) {
+        value = withContext(Dispatchers.Default) {
+            AppStore().also { trace("AppStore ok (Sync eingerichtet: ${it.sync.state.value.configured})") }
+        }
+    }
+    val store = loaded
+    if (store == null) {
+        AppTheme(dark = true) { LoadingScreen() }
+        return
+    }
+    AppContent(store)
+}
+
+@Composable
+private fun AppContent(store: AppStore) {
     val scope = rememberCoroutineScope()
-    val store = remember { AppStore().also { trace("AppStore ok (Sync eingerichtet: ${it.sync.state.value.configured})") } }
     val obd = remember { ObdController(scope, store.dataDir).also { trace("ObdController ok") } }
     val data by store.data.collectAsState()
     val obdState by obd.state.collectAsState()

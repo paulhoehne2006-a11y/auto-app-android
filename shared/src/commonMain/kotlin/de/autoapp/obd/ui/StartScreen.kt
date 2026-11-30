@@ -221,7 +221,8 @@ fun StartScreen(
             },
             saved?.takeIf { !connected }?.let { "Werte vom Adapter ${ageText(it.time)}" },
         ).joinToString(" · ")
-        if (adapterLine.isNotEmpty()) Text(adapterLine, color = c.muted, fontSize = 12.sp)
+        if (obd.conn == ConnState.CONNECTING) LoadingRow(adapterLine, c.muted)
+        else if (adapterLine.isNotEmpty()) Text(adapterLine, color = c.muted, fontSize = 12.sp)
 
         // 5. Nächste Erinnerung
         val next = data.reminders.minByOrNull { it.due }
@@ -301,7 +302,7 @@ private fun ParkingCard(parking: Parking?, store: AppStore) {
                     Text("Kein Parkplatz gespeichert", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     Text("Die App speichert den Standort, wenn du den Adapter trennst.", color = c.muted, fontSize = 12.sp)
                 }
-                if (busy) Text("Standort wird ermittelt …", color = c.accent, fontSize = 12.sp)
+                if (busy) LoadingRow("Standort wird ermittelt …")
                 message?.let { Text(it, color = c.warn, fontSize = 12.sp) }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

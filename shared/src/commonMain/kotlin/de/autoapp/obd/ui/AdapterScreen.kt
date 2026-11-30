@@ -37,7 +37,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -125,7 +124,7 @@ private fun ConnectionCard(state: ObdUiState, c: ObdController) {
         if (state.conn == ConnState.WAITING) {
             Text(state.adapterLabel, color = C.text)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = C.accent)
+                LoadingSpinner(18.dp)
                 Spacer(Modifier.width(8.dp))
                 Text("Verbindet sich von selbst, sobald das Auto an ist – auch wenn die App im Hintergrund ist.",
                     color = C.muted, fontSize = 13.sp)
@@ -140,7 +139,7 @@ private fun ConnectionCard(state: ObdUiState, c: ObdController) {
             }
             if (state.conn == ConnState.CONNECTING) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = C.accent)
+                    LoadingSpinner(18.dp)
                     Spacer(Modifier.width(8.dp))
                     Text("Initialisiere ELM327 …", color = C.muted, fontSize = 13.sp)
                 }
@@ -167,7 +166,7 @@ private fun ConnectionCard(state: ObdUiState, c: ObdController) {
             }
             if (state.scanning) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = C.accent)
+                    LoadingSpinner(18.dp)
                     Spacer(Modifier.width(8.dp))
                     Text("Suche läuft … (${state.found.size} gefunden)", color = C.muted, fontSize = 13.sp)
                 }
