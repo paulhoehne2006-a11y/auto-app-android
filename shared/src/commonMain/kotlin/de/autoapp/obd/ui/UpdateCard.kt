@@ -53,7 +53,7 @@ fun UpdateCard() {
                 modifier = Modifier.size(48.dp).clip(RoundedCornerShape(11.dp)),
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(AppInfo.NAME, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                Text(AppInfo.NAME, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text("Version ${AppInfo.VERSION} · ${platformKind.label}", color = c.muted, fontSize = 12.sp)
                 appSignatureExpiresAt()?.let { exp ->
                     Text("Installation gültig bis ${exp.toLocalDateTime(TimeZone.currentSystemDefault()).let { "${it.date.de()} ${it.hour.toString().padStart(2, '0')}:${it.minute.toString().padStart(2, '0')}" }}",
@@ -87,7 +87,7 @@ fun UpdateCard() {
                 Text(r.message, color = c.bad, fontSize = 13.sp, lineHeight = 18.sp)
             is UpdateResult.Available -> {
                 CardDivider()
-                Text("Version ${r.version} ist da", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Version ${r.version} ist da", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 if (r.notes.isNotBlank()) {
                     Text(r.notes, color = c.muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
                 }

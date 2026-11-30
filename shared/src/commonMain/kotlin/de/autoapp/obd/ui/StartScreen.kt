@@ -8,7 +8,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,7 +50,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
@@ -69,11 +67,8 @@ import de.autoapp.obd.data.Parking
 import de.autoapp.obd.data.de
 import de.autoapp.obd.data.now
 import de.autoapp.obd.data.today
-import de.autoapp.obd.resources.Res
-import de.autoapp.obd.resources.golf
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.daysUntil
-import org.jetbrains.compose.resources.painterResource
 
 private fun two(n: Int) = n.toString().padStart(2, '0')
 
@@ -117,17 +112,14 @@ fun StartScreen(
             // Das Auto fährt beim Öffnen herein
             val drive = remember { Animatable(0f) }
             LaunchedEffect(Unit) { drive.animateTo(1f, tween(1200, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))) }
-            Image(
-                painter = painterResource(Res.drawable.golf),
-                contentDescription = "Weißer Golf 7",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
+            HeroPicture(
+                data, store,
+                Modifier.fillMaxSize()
                     .graphicsLayer {
                         translationX = (1f - drive.value) * -size.width * 0.75f
                         alpha = (drive.value * 1.8f).coerceAtMost(1f)
                     }
                     .padding(horizontal = 4.dp, vertical = 4.dp),
-                alignment = Alignment.BottomCenter,
             )
         }
 

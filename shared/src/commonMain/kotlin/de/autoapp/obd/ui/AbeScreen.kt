@@ -249,7 +249,7 @@ private fun PartDetail(
         ScreenHeader("Anbauteil", onBack = onBack)
 
         AppCard {
-            Text(p.name, color = c.text, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold)
+            Text(p.name, color = c.text, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
             Text(
                 listOfNotNull(p.manufacturer.ifBlank { null }, approvalText(p)).joinToString(" · "),
                 color = c.muted, fontSize = 13.sp,

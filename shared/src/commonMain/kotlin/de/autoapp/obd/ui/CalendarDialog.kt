@@ -97,7 +97,7 @@ fun CalendarDialog(initial: LocalDate?, onPick: (LocalDate) -> Unit, onDismiss: 
             title = { Text("Datum wählen", color = c.muted, fontSize = 13.sp, modifier = Modifier.padding(start = 24.dp, top = 18.dp)) },
             headline = {
                 Text(
-                    selected?.longDe() ?: "–", color = c.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold,
+                    selected?.longDe() ?: "–", color = c.text, fontSize = 26.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(start = 24.dp, end = 12.dp, bottom = 12.dp),
                 )
             },

@@ -141,7 +141,7 @@ private fun InvoiceList(data: AppData, store: AppStore, onOpen: (Long) -> Unit, 
         }
         Invoices.byYear(shown).forEach { (y, list) ->
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(y.toString(), color = c.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                Text(y.toString(), color = c.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Text(euro(Invoices.total(list)), color = c.muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
             AppCard(padding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), spacing = 0.dp) {
@@ -199,7 +199,7 @@ private fun InvoiceRow(store: AppStore, inv: Invoice, onClick: () -> Unit) {
             )
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            inv.amount?.let { Text(euro(it), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1) }
+            inv.amount?.let { Text(euro(it), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
             if (inv.files.size > 1) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     Icon(AppIcons.Paperclip, null, tint = c.muted, modifier = Modifier.size(14.dp))
@@ -223,7 +223,7 @@ private fun InvoiceDetail(data: AppData, store: AppStore, inv: Invoice, onBack: 
         ScreenHeader("Rechnung", onBack = onBack)
 
         AppCard {
-            Text(inv.title, color = c.text, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold)
+            Text(inv.title, color = c.text, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
             Row { StatusChip(inv.category.label, dot = c.accent) }
             inv.amount?.let { BigValue(it.de(2), "€") }
         }
