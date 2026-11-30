@@ -85,7 +85,7 @@ fun LoadingScreen(message: String = "Daten werden geladen") {
     Box(Modifier.fillMaxSize().background(c.bg), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(contentAlignment = Alignment.Center) {
-                LoadingSpinner(132.dp, c.accent, c.track, 3.dp)
+                LoadingSpinner(132.dp, c.glow, c.track, 3.dp)
                 Image(
                     painterResource(Res.drawable.logo), contentDescription = "Logo",
                     modifier = Modifier.size((96 * scale).dp).clip(RoundedCornerShape(24.dp)),
@@ -94,7 +94,7 @@ fun LoadingScreen(message: String = "Daten werden geladen") {
             Spacer(Modifier.height(28.dp))
             Text(message, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
-            LoadingDots()
+            LoadingDots(c.glow)
             if (slow) {
                 Spacer(Modifier.height(18.dp))
                 Text("Dauert länger als sonst …", color = c.warn, fontSize = 12.sp)

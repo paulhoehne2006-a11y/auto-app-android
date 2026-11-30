@@ -53,11 +53,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /*
- * Gemeinsame Bausteine nach dem Design-Entwurf.
- * Maße: Seitenrand 18 dp, Abstand zwischen Karten 12 dp, Karten-Radius 22 dp, Knöpfe 44 dp hoch.
+ * Gemeinsame Bausteine. Stil: Apple (große Titel, ruhige Karten ohne harte Rahmen, Systemfarben)
+ * trifft BMW (viel Schwarz, große Zahlen in dünner Schrift).
+ * Maße: Seitenrand 18 dp, Abstand zwischen Karten 12 dp, Karten-Radius 20 dp, Knöpfe 48 dp hoch.
  */
 
-val ScreenPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 24.dp)
+val ScreenPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 28.dp)
 val CardGap: Dp = 12.dp
 
 /** Scrollbare Seite mit Standardabständen. */
@@ -88,14 +89,14 @@ fun ScreenHeader(
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, color = c.text, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
-            if (subtitle != null) Text(subtitle, color = c.muted, fontSize = 13.sp, lineHeight = 18.sp)
+            Text(title, color = c.text, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp)
+            if (subtitle != null) Text(subtitle, color = c.muted, fontSize = 15.sp, lineHeight = 20.sp)
         }
         trailing()
     }
 }
 
-/** Karte: Hintergrund, 1 dp Rahmen, Radius 22. */
+/** Karte: ruhige Fläche mit feiner Haarlinie, Radius 20. */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
@@ -105,7 +106,7 @@ fun AppCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = colors()
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(20.dp)
     val press = rememberPress(0.98f)
     Column(
         modifier.appear()
@@ -113,7 +114,7 @@ fun AppCard(
             .fillMaxWidth()
             .clip(shape)
             .background(c.card)
-            .border(1.dp, c.border, shape)
+            .border(0.5.dp, c.border, shape)
             .then(if (onClick != null) press.clickModifier(onClick = onClick) else Modifier)
             .padding(padding),
         verticalArrangement = Arrangement.spacedBy(spacing),
@@ -121,7 +122,7 @@ fun AppCard(
     )
 }
 
-/** Runder Knopf 44 dp (Pille). primary = Akzentfarbe, sonst Kartenfarbe mit Rahmen. */
+/** Knopf 48 dp wie bei iOS: primary = Akzentfarbe, sonst graue Füllfläche. */
 @Composable
 fun PillButton(
     text: String,
@@ -132,15 +133,14 @@ fun PillButton(
     icon: ImageVector? = null,
 ) {
     val c = colors()
-    val shape = RoundedCornerShape(22.dp)
-    val bg = if (primary) c.accent else c.card
-    val fg = if (primary) c.onAccent else c.text
-    val press = rememberPress()
+    val shape = RoundedCornerShape(14.dp)
+    val bg = if (primary) c.accent else c.track
+    val fg = if (primary) c.onAccent else c.accent
+    val press = rememberPress(0.96f)
     Row(
-        modifier.then(press.scaleModifier).height(44.dp)
+        modifier.then(press.scaleModifier).height(48.dp)
             .clip(shape)
             .background(if (enabled) bg else bg.copy(alpha = 0.4f))
-            .then(if (primary) Modifier else Modifier.border(1.dp, c.track, shape))
             .then(press.clickModifier(enabled = enabled, onClick = onClick))
             .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -150,7 +150,7 @@ fun PillButton(
             Icon(icon, null, tint = fg, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
         }
-        Text(text, color = fg, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(text, color = if (enabled) fg else fg.copy(alpha = 0.5f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -163,7 +163,6 @@ fun IconCircleButton(icon: ImageVector, contentDescription: String, onClick: () 
         modifier.then(press.scaleModifier).size(44.dp)
             .clip(CircleShape)
             .background(c.card)
-            .border(1.dp, c.track, CircleShape)
             .then(press.clickModifier(onClick = onClick)),
         contentAlignment = Alignment.Center,
     ) {
@@ -174,17 +173,18 @@ fun IconCircleButton(icon: ImageVector, contentDescription: String, onClick: () 
 /** Kleine graue Überschrift über einem Wert („Kilometerstand“). */
 @Composable
 fun Label(text: String, modifier: Modifier = Modifier) {
-    Text(text, color = colors().muted, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, modifier = modifier)
+    Text(text, color = colors().muted, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, modifier = modifier)
 }
 
 /** Großer Wert mit kleiner Einheit: „128.450 km“. */
 @Composable
-fun BigValue(value: String, unit: String?, color: Color = colors().text, size: Int = 30) {
+fun BigValue(value: String, unit: String?, color: Color = colors().text, size: Int = 34) {
     val c = colors()
+    // Große Zahlen dünn wie im BMW-Cockpit
     Row(verticalAlignment = Alignment.Bottom) {
-        Text(value, color = color, fontSize = size.sp, lineHeight = (size + 6).sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
+        Text(value, color = color, fontSize = size.sp, lineHeight = (size + 6).sp, fontWeight = FontWeight.Normal, letterSpacing = (-1).sp)
         if (unit != null) {
-            Text(" $unit", color = c.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 4.dp))
+            Text(" $unit", color = c.muted, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 5.dp))
         }
     }
 }
@@ -193,13 +193,13 @@ fun BigValue(value: String, unit: String?, color: Color = colors().text, size: I
 @Composable
 fun StatTile(label: String, value: String, unit: String, modifier: Modifier = Modifier) {
     val c = colors()
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(20.dp)
     Column(
-        modifier.clip(shape).background(c.card).border(1.dp, c.border, shape).padding(horizontal = 14.dp, vertical = 12.dp),
+        modifier.clip(shape).background(c.card).border(0.5.dp, c.border, shape).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(label, color = c.muted, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Text(value, color = c.text, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(value, color = c.text, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Normal, letterSpacing = (-0.5).sp, maxLines = 1)
         Text(unit, color = c.muted, fontSize = 11.sp, lineHeight = 15.sp)
     }
 }
@@ -209,19 +209,19 @@ fun StatTile(label: String, value: String, unit: String, modifier: Modifier = Mo
 fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val c = colors()
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.card).padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.track).padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         options.forEachIndexed { i, label ->
             val on = i == selected
             Box(
-                Modifier.weight(1f).height(44.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                Modifier.weight(1f).height(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(if (on) c.segmentOn else Color.Transparent)
                     .clickable(role = Role.Tab) { onSelect(i) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, color = if (on) c.text else c.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(label, color = c.text, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
             }
         }
     }
@@ -258,26 +258,26 @@ fun ListRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, color = c.text, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, color = c.muted, fontSize = 12.sp, lineHeight = 16.sp)
+            Text(title, color = c.text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, color = c.muted, fontSize = 13.sp, lineHeight = 17.sp)
         }
-        if (trailingText != null) Text(trailingText, color = trailingColor, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        if (trailingText != null) Text(trailingText, color = trailingColor, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         trailing()
     }
 }
 
 /** Trennlinie innerhalb einer Karte. */
 @Composable
-fun CardDivider() = Box(Modifier.fillMaxWidth().height(1.dp).background(colors().border))
+fun CardDivider() = Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors().border))
 
 /** Kleiner Status-Chip mit Punkt („Keine Fehler“, „Batterie 12,6 V“). */
 @Composable
 fun StatusChip(text: String, dot: Color, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, pulse: Boolean = false) {
     val c = colors()
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(20.dp)
     val press = rememberPress()
     Row(
-        modifier.appear().then(press.scaleModifier).height(36.dp).clip(shape).background(c.card).border(1.dp, c.border, shape)
+        modifier.appear().then(press.scaleModifier).height(40.dp).clip(shape).background(c.card).border(0.5.dp, c.border, shape)
             .then(if (onClick != null) press.clickModifier(onClick = onClick) else Modifier)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -286,7 +286,7 @@ fun StatusChip(text: String, dot: Color, modifier: Modifier = Modifier, onClick:
         PulseDot(dot, pulse)
         Spacer(Modifier.width(8.dp))
         // Neuer Text blendet weich über
-        Crossfade(text, label = "chip") { Text(it, color = c.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+        Crossfade(text, label = "chip") { Text(it, color = c.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
     }
 }
 
@@ -312,7 +312,7 @@ fun AppTextField(
         placeholder = placeholder?.let { { Text(it, color = c.muted) } },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = c.text, unfocusedTextColor = c.text,
             focusedBorderColor = c.accent, unfocusedBorderColor = c.border,
@@ -340,7 +340,7 @@ fun FormDialog(
         containerColor = c.card,
         titleContentColor = c.text,
         textContentColor = c.text,
-        title = { Text(title, fontWeight = FontWeight.ExtraBold) },
+        title = { Text(title, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 content()
@@ -361,8 +361,9 @@ fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boo
             checked = checked,
             onCheckedChange = onChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = c.onAccent, checkedTrackColor = c.accent,
-                uncheckedThumbColor = c.muted, uncheckedTrackColor = c.track, uncheckedBorderColor = c.border,
+                // Grün wie bei iOS
+                checkedThumbColor = Color.White, checkedTrackColor = c.ok, checkedBorderColor = c.ok,
+                uncheckedThumbColor = Color.White, uncheckedTrackColor = c.track, uncheckedBorderColor = c.track,
             ),
         )
     }

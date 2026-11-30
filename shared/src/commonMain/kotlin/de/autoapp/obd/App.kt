@@ -20,6 +20,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -200,33 +204,47 @@ private fun AppContent(store: AppStore) {
     }
 }
 
-/** Leiste unten: Start, Verbrauch, Service, Tanken, Rechnungen, ABE. Die Markierung gleitet zum gewählten Reiter. */
+/** Leiste unten wie bei iOS: Start, Verbrauch, Service, Tanken, Rechnungen, ABE. Ein leuchtender Strich gleitet zum gewählten Reiter. */
 @Composable
 private fun BottomNav(selected: Tab?, onSelect: (Tab) -> Unit) {
     val c = colors()
     Column(Modifier.fillMaxWidth().background(c.nav)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.border))
         BoxWithConstraints(
             Modifier.fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
+                .padding(start = 4.dp, end = 4.dp, top = 0.dp, bottom = 6.dp)
         ) {
             val itemWidth = maxWidth / Tab.entries.size
             val x by animateDpAsState(itemWidth * (selected?.ordinal ?: 0), spring(dampingRatio = 0.7f, stiffness = 380f), label = "reiter")
             val pill by animateFloatAsState(if (selected != null) 1f else 0f, label = "pille")
-            Box(
-                Modifier.offset(x = x).width(itemWidth).height(52.dp).padding(horizontal = 3.dp)
-                    .graphicsLayer { alpha = pill; scaleX = 0.8f + 0.2f * pill; scaleY = 0.8f + 0.2f * pill }
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(c.accent.copy(alpha = 0.14f))
-            )
+            // Eigener Touch: leuchtender Strich oben am gewählten Reiter
+            Box(Modifier.offset(x = x).width(itemWidth).height(24.dp), contentAlignment = Alignment.TopCenter) {
+                val glow = c.glow
+                Box(
+                    Modifier.width(64.dp).height(28.dp)
+                        .graphicsLayer { alpha = pill }
+                        .drawBehind {
+                            drawRect(Brush.radialGradient(
+                                listOf(glow.copy(alpha = 0.28f), Color.Transparent),
+                                center = Offset(size.width / 2, 0f), radius = size.width / 2,
+                            ))
+                        }
+                )
+                Box(
+                    Modifier.width(28.dp).height(3.dp)
+                        .graphicsLayer { alpha = pill; scaleX = pill }
+                        .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
+                        .background(c.glow)
+                )
+            }
             Row(Modifier.fillMaxWidth()) {
                 Tab.entries.forEach { t ->
                     val on = t == selected
                     val color by animateColorAsState(if (on) c.accent else c.muted, tween(250), label = "farbe")
-                    val scale by animateFloatAsState(if (on) 1.14f else 1f, spring(dampingRatio = 0.42f, stiffness = 520f), label = "symbol")
+                    val scale by animateFloatAsState(if (on) 1.08f else 1f, spring(dampingRatio = 0.5f, stiffness = 520f), label = "symbol")
                     Column(
-                        Modifier.weight(1f).height(52.dp)
+                        Modifier.weight(1f).height(58.dp).padding(top = 6.dp)
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { onSelect(t) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
@@ -238,7 +256,7 @@ private fun BottomNav(selected: Tab?, onSelect: (Tab) -> Unit) {
                         // 6 Reiter: kleinere Schrift, damit „Rechnungen“ auf ein iPhone passt
                         Text(
                             t.label, color = color, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
-                            fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
+                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                         )
                     }
                 }
