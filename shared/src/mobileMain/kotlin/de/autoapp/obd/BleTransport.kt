@@ -54,7 +54,16 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
     override fun setLogger(log: (String) -> Unit) { this.log = log }
 
     override suspend fun open() {
+        // Verbinden darf warten (iPhone: bis der Adapter im Auto aufwacht), die Kanalsuche danach höchstens 90 s
         peripheral.connect()
+        withTimeoutOrNull(90_000) { openInner() }
+            ?: run {
+                runCatching { peripheral.disconnect() }
+                throw ObdException("Der Adapter reagiert nicht (Zeitüberschreitung beim Verbinden). Details in der Konsole.")
+            }
+    }
+
+    private suspend fun openInner() {
         val services = peripheral.services.value ?: throw ObdException("Keine BLE-Dienste gefunden")
         val chars = services.flatMap { it.characteristics }
 
@@ -72,11 +81,7 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
             s.characteristics.forEach { c -> log("  Kanal ${short(c.characteristicUuid.toString())} [${props(c)}]") }
         }
 
-        // Hersteller, Modell und Firmware anzeigen (Dienst 180A, nur lesen) – hilft bei der Fehlersuche
-        chars.filter { svc(it).startsWith("0000180a") && it.properties.read }.forEach { c ->
-            val label = when (short(uuid(c))) { "2A29" -> "Hersteller"; "2A24" -> "Modell"; "2A26" -> "Firmware"; "2A27" -> "Hardware"; else -> null }
-            if (label != null) runCatching { peripheral.read(c) }.getOrNull()?.let { log("$label: ${it.decodeToString().trim()}") }
-        }
+        // Keine Werte auslesen (read): Beim Carly-Adapter hängt ein Lesezugriff minutenlang bzw. trennt die Verbindung.
 
         // Nie anfassen: Standarddienste und Firmware-Update-Dienste der Bluetooth-Chips
         // (TI OAD f000ffc0, Nordic DFU fe59 / 00001530). Dorthin wird nichts geschrieben.
@@ -164,13 +169,6 @@ class BleTransport(private val peripheral: Peripheral, private val name: String)
                 // Rest der Antwort abwarten, dann verwerfen
                 withTimeoutOrNull(2_000) { while (true) { if (p.receive().decodeToString().contains('>')) break } }
                 break@search
-            }
-        }
-        if (!found && peripheral.state.value !is State.Disconnected) {
-            // Manche Module legen Antworten nur als Wert ab: lesbare Kanäle einmal auslesen
-            candidates.filter { it.properties.read }.forEach { c ->
-                val v = runCatching { peripheral.read(c) }
-                log("  Wert ${short(uuid(c))}: ${v.getOrNull()?.let(::preview) ?: "nicht lesbar (${v.exceptionOrNull()?.message})"}")
             }
         }
         probe = null
