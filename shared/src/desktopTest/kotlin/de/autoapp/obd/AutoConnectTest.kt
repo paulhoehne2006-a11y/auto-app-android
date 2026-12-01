@@ -64,6 +64,7 @@ private class FakeCar : ObdTransport {
             cmd == "01A0" -> if (standardOdometer) "41 A0 04 00 00 00" else "41 A0 00 00 00 00" // A6 Kilometerstand
             cmd == "0105" -> "41 05 7A" // 82 °C
             cmd == "010C" -> "41 0C 0B B8"
+            cmd == "010D" -> "41 0D 32" // 50 km/h
             cmd == "012F" -> "41 2F 80" // 50,2 %
             cmd == "01A6" -> "41 A6 00 1E 84 80" // 200 000 km
             cmd == "0101" -> "41 01 00 00 00 00"
@@ -142,6 +143,22 @@ class AutoConnectTest {
                 obd.state.value.live.any { it.pid == ObdPids.MAP && it.value == 200.0 }
         }
         assertEquals(0.99, ObdPids.boostBar(200.0, null)!!, 0.01)
+    }
+
+    @Test
+    fun leistungsmessungLiestNurDrehzahlUndTempo() = withController { obd, car, _ ->
+        waitFor("Steuergerät online") { obd.state.value.ecuOnline }
+        assertTrue(obd.startDyno())
+        waitFor("erster Messpunkt") { obd.dyno.value.samples >= 1 }
+        val before = synchronized(car.commands) { car.commands.size }
+        waitFor("Messpunkte") { obd.dyno.value.samples >= 30 }
+        val samples = obd.stopDyno()
+        val during = synchronized(car.commands) { car.commands.drop(before) }
+        assertTrue(samples.any { it.speedKmh != null } && samples.all { it.rpm == 750.0 }, "Drehzahl und Tempo aufgezeichnet")
+        assertTrue(during.all { it == "010C" || it == "010D" }, "während der Messung nur 010C/010D: " + during.toSet())
+        // danach wieder normale Werte
+        val after = synchronized(car.commands) { car.commands.size }
+        waitFor("normale Abfrage") { synchronized(car.commands) { car.commands.drop(after).any { it == "010B" } } }
     }
 
     @Test

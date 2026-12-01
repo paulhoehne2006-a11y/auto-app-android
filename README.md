@@ -280,13 +280,21 @@ Plattform-Code: `mobileMain/BleTransport.kt` (Bluetooth LE für iOS und Android)
 4. **Android: klassische Bluetooth-Adapter (SPP)** – viele günstige ELM327 sind kein BLE. Geht nur unter Android, nicht auf dem iPhone.
 5. **TestFlight** (braucht bezahltes Apple-Entwicklerkonto): Updates ohne Kabel, keine 7-Tage-Grenze.
 
+### Neu in dieser Version (noch im Auto zu prüfen)
+
+- **Mitteilungen** (Einstellungen → Mitteilungen): höchstens eine nach dem Abstellen (Ort, km, Tank, Reichweite, frühestens alle 30 min),
+  eine beim erkannten Tanken und einmal bei unter 60 km Reichweite. Lokal auf dem Handy, kein Server.
+- **Fahrzeugauswahl** (Einstellungen → Fahrzeug): Automatisch (Marke aus der Fahrgestellnummer), Allgemein (nur OBD-Standard)
+  oder VW-Konzern (dazu km-Stand und Tank aus dem Kombi). Code: `VehicleProfiles.kt`.
+- **Leistung messen** (Startseite): PS und Drehmoment aus einem Lauf im 3. Gang. Während der Messung liest der Adapter nur Drehzahl
+  und Tempo; Übersetzung aus Tempo ÷ Drehzahl, Kraft = Masse × Beschleunigung + Luft- und Rollwiderstand, 15 % Antriebsverlust.
+  Code: `Dyno.kt`, getestet mit einem simulierten Golf (340 Nm, 150 PS, Abweichung unter 6 %).
+
 ### Für später
 
-- **Mitteilungen:** seltene, einfache Meldung auf dem Handy, wenn neue Daten in der App sind (höchstens eine pro Fahrt bzw. Tag).
 - **Bild oben:** Auswahl Logo/Golf/Eigenes und KI-Prompt sind drin. Offen: ein gezeichnetes Logo im Stil von `golf_3.png`
   (bisher das App-Logo).
 - **120 Hz:** Option in den Einstellungen für flüssigere Bewegungen auf ProMotion-Displays (iPhone Pro).
-- **Leistungsmessung wie auf dem Prüfstand:** PS und Drehmoment aus einem Beschleunigungslauf ermitteln (Drehzahl, Geschwindigkeit, Fahrzeuggewicht).
 
 ### Ganz zum Schluss: Veröffentlichung im App Store
 

@@ -72,6 +72,7 @@ import de.autoapp.obd.data.today
 import de.autoapp.obd.data.FuelPrices
 import de.autoapp.obd.data.now
 import de.autoapp.obd.ui.AdapterScreen
+import de.autoapp.obd.ui.DynoScreen
 import de.autoapp.obd.ui.AppIcons
 import de.autoapp.obd.ui.AbeScreen
 import de.autoapp.obd.ui.AppTheme
@@ -97,7 +98,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
     ABE("ABE", AppIcons.Shield),
 }
 
-private enum class Overlay { SETTINGS, ADAPTER }
+private enum class Overlay { SETTINGS, ADAPTER, DYNO }
 
 @Composable
 fun App() {
@@ -131,6 +132,9 @@ private fun AppContent(store: AppStore) {
 
     // Werte vom Adapter übernehmen und beim Abstellen den Parkplatz merken – auch im Hintergrund
     val locationProvider = rememberLocationProvider().also { remember { trace("Ortung ok") } }
+    val notifier = rememberNotifier()
+    LaunchedEffect(data.notifyEnabled) { if (data.notifyEnabled) notifier.requestPermission() }
+    LaunchedEffect(data.profile.brand) { obd.brandProfile = BrandProfile.of(data.profile.brand) }
     LaunchedEffect(obd, store) {
         obd.events.collect { ev ->
             withBackgroundTime("Fahrzeugdaten speichern") {
@@ -148,7 +152,10 @@ private fun AppContent(store: AppStore) {
                     val price = r?.let { FuelPrices.nearest(after.tankerkoenigKey, it.lat, it.lon, after.profile.fuelType) }
                     val full = (after.fuelLiters ?: 0.0) >= after.profile.tankCapacityL * 0.95
                     store.addAutoRefuel(today(), km, added, price?.price ?: 0.0, full, price?.name ?: "")
+                    Notices.refuel(store.data.value, added, price?.price)?.let { notifier.notify(it.id, it.title, it.body) }
                 }
+                // Einmal warnen, wenn die Reichweite knapp wird
+                Notices.lowRange(store.data.value)?.let { notifier.notify(it.id, it.title, it.body); store.setLowRangeNotified(true) }
                 when (ev) {
                     is ObdEvent.Snapshot -> Unit
                     is ObdEvent.Parked -> {
@@ -163,6 +170,11 @@ private fun AppContent(store: AppStore) {
                                 odometerKm = d.odometerKm, fuelLiters = d.fuelLiters, rangeKm = Consumption.rangeKm(d),
                             )
                         )
+                        val nowMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
+                        Notices.parked(store.data.value, nowMs, ok != null)?.let {
+                            notifier.notify(it.id, it.title, it.body)
+                            store.markParkNotice(nowMs)
+                        }
                     }
                 }
                 store.sync.syncNow()
@@ -202,12 +214,14 @@ private fun AppContent(store: AppStore) {
                             onOpenAdapter = { overlay = Overlay.ADAPTER },
                         )
                         Overlay.ADAPTER -> AdapterScreen(obd, obdState, onBack = { overlay = null })
+                        Overlay.DYNO -> DynoScreen(data, store, obd, obdState, onBack = { overlay = null }, onOpenAdapter = { overlay = Overlay.ADAPTER })
                         null -> when (screen.second) {
                             Tab.START -> StartScreen(
                                 data = data, store = store, obd = obdState,
                                 onOpenVerbrauch = { tab = Tab.VERBRAUCH },
                                 onOpenSettings = { overlay = Overlay.SETTINGS },
                                 onOpenAdapter = { overlay = Overlay.ADAPTER },
+                                onOpenDyno = { overlay = Overlay.DYNO },
                             )
                             Tab.VERBRAUCH -> VerbrauchScreen(data = data, store = store)
                             Tab.SERVICE -> ServiceScreen(

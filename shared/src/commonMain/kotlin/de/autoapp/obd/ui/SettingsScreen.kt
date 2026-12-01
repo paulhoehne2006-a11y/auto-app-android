@@ -50,6 +50,29 @@ fun SettingsScreen(data: AppData, store: AppStore, onBack: () -> Unit, onOpenAda
         }
 
         AppCard(spacing = 6.dp) {
+            Label("Fahrzeug")
+            val profile = de.autoapp.obd.BrandProfile.of(data.profile.brand)
+            SegmentedControl(
+                de.autoapp.obd.BrandProfile.entries.map { it.label },
+                de.autoapp.obd.BrandProfile.entries.indexOf(profile),
+                { store.setBrand(de.autoapp.obd.BrandProfile.entries[it].key) },
+            )
+            Text(
+                de.autoapp.obd.VehicleProfiles.describe(profile, data.vehicle?.vin),
+                color = c.muted, fontSize = 12.sp, lineHeight = 17.sp,
+            )
+        }
+
+        AppCard(spacing = 6.dp) {
+            Label("Mitteilungen")
+            SwitchRow(
+                "Mitteilungen aufs Handy",
+                "Selten: nach dem Abstellen (Ort, km, Tank), beim Tanken, bei knapper Reichweite",
+                data.notifyEnabled, { store.setNotifyEnabled(it) },
+            )
+        }
+
+        AppCard(spacing = 6.dp) {
             Label("OBD2-Adapter")
             ListRow("Adapter & Diagnose", "Verbinden, Live-Werte, Fehlercodes, Konsole", onClick = onOpenAdapter) {
                 androidx.compose.material3.Icon(AppIcons.ChevronRight, null, tint = c.muted)

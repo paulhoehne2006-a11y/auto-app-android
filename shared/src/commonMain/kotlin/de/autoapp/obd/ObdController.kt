@@ -33,6 +33,16 @@ enum class ConnState { IDLE, WAITING, CONNECTING, CONNECTED, ERROR }
 
 data class LiveValue(val pid: Pid, val value: Double?, val supported: Boolean)
 
+/** Laufende Leistungsmessung. */
+data class DynoState(
+    val recording: Boolean = false,
+    val samples: Int = 0,
+    val rpm: Double? = null,
+    val speedKmh: Double? = null,
+    /** Messpunkte pro Sekunde (Drehzahl). */
+    val rate: Double? = null,
+)
+
 data class ObdUiState(
     val conn: ConnState = ConnState.IDLE,
     val adapterLabel: String = "",
@@ -84,6 +94,58 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
     private var supported: Set<Int> = emptySet()
     /** Schalter „Pause/Start“ der Live-Werte. */
     private var pollWanted = true
+
+    /** Fahrzeugprofil aus den Einstellungen (Automatisch / Allgemein / VW-Konzern). */
+    var brandProfile: BrandProfile = BrandProfile.AUTO
+
+    // ---------- Leistungsmessung ----------
+
+    private val _dyno = MutableStateFlow(DynoState())
+    val dyno: StateFlow<DynoState> = _dyno.asStateFlow()
+    private val dynoSamples = mutableListOf<DynoSample>()
+    private val dynoClock = TimeSource.Monotonic
+    private var dynoStart = dynoClock.markNow()
+
+    /** Startet die Aufzeichnung: nur noch Drehzahl (schnell) und ab und zu Tempo. Höchstens 60 s. */
+    fun startDyno(): Boolean {
+        val s = _state.value
+        if (s.conn != ConnState.CONNECTED || !s.ecuOnline) return false
+        run { dynoSamples.clear() }
+        dynoStart = dynoClock.markNow()
+        _dyno.value = DynoState(recording = true)
+        return true
+    }
+
+    /** Beendet die Aufzeichnung und gibt die Messpunkte zurück. */
+    fun stopDyno(): List<DynoSample> {
+        _dyno.update { it.copy(recording = false) }
+        return run { dynoSamples.toList() }
+    }
+
+    /** Eine Runde Messpunkte: 3× Drehzahl, 1× Tempo. true = Werte kamen an. */
+    private suspend fun dynoBurst(e: Elm327): Boolean {
+        var any = false
+        repeat(3) {
+            val rpm = ObdParser.mode01Data(e.send("010C"), 0x0C)?.takeIf { it.size >= 2 }?.let { ObdPids.RPM.formula(it) }
+            if (rpm != null) { any = true; addDynoSample(rpm, null) }
+        }
+        val speed = ObdParser.mode01Data(e.send("010D"), 0x0D)?.firstOrNull()?.toDouble()
+        val lastRpm = run { dynoSamples.lastOrNull()?.rpm }
+        if (speed != null && lastRpm != null) addDynoSample(lastRpm, speed)
+        if (dynoStart.elapsedNow() > 60.seconds) _dyno.update { it.copy(recording = false) }
+        return any
+    }
+
+    private fun addDynoSample(rpm: Double, speed: Double?) {
+        val t = dynoStart.elapsedNow().inWholeMilliseconds
+        val n = run {
+            dynoSamples += DynoSample(t, rpm, speed)
+            dynoSamples.count { it.speedKmh == null }
+        }
+        _dyno.update {
+            it.copy(samples = n, rpm = rpm, speedKmh = speed ?: it.speedKmh, rate = if (t > 0) n * 1000.0 / t else null)
+        }
+    }
     /** Seit dem letzten Abstellen hat das Steuergerät geantwortet. */
     private var drove = false
     /** Letzte gültige Werte, auch wenn das Steuergerät inzwischen schweigt. */
@@ -318,12 +380,13 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
             _state.update { it.copy(polling = pollWanted && online) }
             try {
                 // Batterie nur jede fünfte Runde, wenn Live-Werte laufen (mehr Zeit für Ladedruck & Co.)
-                if (!(online && pollWanted) || pollRound % 5 == 0) {
+                val recording = _dyno.value.recording
+                if (!recording && (!(online && pollWanted) || pollRound % 5 == 0)) {
                     val volts = ObdParser.voltage(e.send("ATRV"))
                     _state.update { it.copy(batteryVolts = volts ?: it.batteryVolts) }
                 }
-                if (online && pollWanted) {
-                    silentCycles = if (pollOnce(e)) 0 else silentCycles + 1
+                if (online && (pollWanted || recording)) {
+                    silentCycles = if (if (recording) dynoBurst(e) else pollOnce(e)) 0 else silentCycles + 1
                     if (silentCycles >= 5) {
                         // Steuergerät schweigt: Zündung aus, Auto abgestellt
                         silentCycles = 0
@@ -349,7 +412,7 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
                 lastSave = clock.markNow()
                 _events.trySend(ObdEvent.Snapshot(statusFromLive()))
             }
-            delay(if (pollWanted && _state.value.ecuOnline) 50 else 2_000)
+            delay(if (_dyno.value.recording) 0 else if (pollWanted && _state.value.ecuOnline) 50 else 2_000)
         }
     }
 
@@ -418,7 +481,7 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
     /** Liest eine VW-Kennung (nur beim VW-Konzern), stellt den Adapter danach zurück. */
     private suspend fun <T> readVw(e: Elm327, t: VwTest, parse: (String) -> T?): T? {
         val vin = _state.value.vin?.takeIf { it != VIN_UNAVAILABLE }
-        if (vwWorks[t.did] == false || !VwTests.mayBeVwGroup(vin)) return null
+        if (vwWorks[t.did] == false || !VehicleProfiles.readVwExtras(brandProfile, vin)) return null
         val answer = runCatching {
             e.sendAll(listOf("ATSH${t.header}", "ATCRA${t.filter}", "22${t.did}"), finally = VwTests.reset)[2]
         }.getOrNull() ?: return null

@@ -73,12 +73,31 @@ data class Parking(
     val rangeKm: Int? = null,
 )
 
+/** Ergebnis einer Leistungsmessung (Beschleunigung in einem Gang). */
+@Serializable
+data class DynoRun(
+    val time: LocalDateTime,
+    val peakPs: Double,
+    val peakPsRpm: Int,
+    val peakNm: Double,
+    val peakNmRpm: Int,
+    /** Kurve: Drehzahl → PS und Nm (Motor, geschätzt). */
+    val rpm: List<Int> = emptyList(),
+    val ps: List<Double> = emptyList(),
+    val nm: List<Double> = emptyList(),
+    val massKg: Int = 0,
+)
+
 @Serializable
 data class CarProfile(
     val name: String = "Mein Golf",
     val model: String = "Golf 7 · 2.0 TDI",
     val fuelType: String = "Diesel",
     val tankCapacityL: Double = 50.0,
+    /** Fahrzeugprofil für den Adapter: "auto" (über die Fahrgestellnummer), "generic" (nur OBD-Standard), "vw" (VW-Konzern). */
+    val brand: String = "auto",
+    /** Gewicht mit Fahrer in kg – für die Leistungsmessung. */
+    val massKg: Int = 1480,
 )
 
 @Serializable
@@ -91,6 +110,12 @@ data class AppData(
     val fuelUpdated: LocalDateTime? = null,
     /** Vom Auto gelernter Verbrauch (l/100 km): Tankabnahme über gefahrene Kilometer. */
     val learnedAvg: Double? = null,
+    /** Mitteilungen auf dem Handy (Abstellen, Tanken, wenig Reichweite). */
+    val notifyEnabled: Boolean = true,
+    val lastParkNoticeMs: Long = 0,
+    val lowRangeNotified: Boolean = false,
+    /** Gespeicherte Leistungsmessungen, neueste zuerst. */
+    val dynoRuns: List<DynoRun> = emptyList(),
     /** Startpunkt der laufenden Messung für [learnedAvg]: Kilometerstand und Liter. */
     val fuelTrackKm: Int? = null,
     val fuelTrackL: Double? = null,
@@ -203,6 +228,16 @@ class AppStore(
 
     fun setDarkMode(dark: Boolean) = _data.update { it.copy(darkMode = dark) }
 
+    fun setNotifyEnabled(on: Boolean) = _data.update { it.copy(notifyEnabled = on) }
+    fun markParkNotice(ms: Long) = _data.update { it.copy(lastParkNoticeMs = ms) }
+    fun setLowRangeNotified(v: Boolean) = _data.update { it.copy(lowRangeNotified = v) }
+
+    fun setBrand(brand: String) = _data.update { it.copy(profile = it.profile.copy(brand = brand), settingsUpdatedAt = stamp()) }
+    fun setMassKg(kg: Int) = _data.update { it.copy(profile = it.profile.copy(massKg = kg.coerceIn(500, 4000)), settingsUpdatedAt = stamp()) }
+
+    fun addDynoRun(run: DynoRun) = _data.update { it.copy(dynoRuns = (listOf(run) + it.dynoRuns).take(20)) }
+    fun removeDynoRun(time: LocalDateTime) = _data.update { d -> d.copy(dynoRuns = d.dynoRuns.filterNot { it.time == time }) }
+
     fun setHeroImage(kind: String) = _data.update { it.copy(heroImage = kind) }
 
     /** Eigenes Autobild ablegen (ersetzt das bisherige) und gleich anzeigen. */
@@ -228,6 +263,7 @@ class AppStore(
                 settingsUpdatedAt = if (odometerKm > (d.odometerKm ?: 0)) stamp() else d.settingsUpdatedAt,
                 fuelLiters = if (fullTank) d.profile.tankCapacityL else d.fuelLiters,
                 fuelUpdated = if (fullTank) now() else d.fuelUpdated,
+                lowRangeNotified = false,
             )
         }
 
@@ -235,7 +271,7 @@ class AppStore(
     fun addAutoRefuel(date: LocalDate, odometerKm: Int, liters: Double, pricePerLiter: Double, fullTank: Boolean, station: String) =
         _data.update { d ->
             val r = Refuel(id(), date, odometerKm, liters, pricePerLiter, fullTank, updatedAt = stamp(), auto = true, station = station)
-            d.copy(refuels = (d.refuels + r).sortedBy { it.odometerKm })
+            d.copy(refuels = (d.refuels + r).sortedBy { it.odometerKm }, lowRangeNotified = false)
         }
 
     fun setRefuelPrice(id: Long, pricePerLiter: Double) = _data.update { d ->

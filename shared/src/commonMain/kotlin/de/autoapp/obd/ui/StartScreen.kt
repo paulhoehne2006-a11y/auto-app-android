@@ -1,5 +1,6 @@
 package de.autoapp.obd.ui
 
+import kotlin.math.roundToInt
 import kotlinx.datetime.toLocalDateTime
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -82,6 +83,7 @@ fun StartScreen(
     onOpenVerbrauch: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAdapter: () -> Unit,
+    onOpenDyno: () -> Unit = {},
 ) {
     val c = colors()
     ScreenColumn {
@@ -233,6 +235,21 @@ fun StartScreen(
         ).joinToString(" · ")
         if (obd.conn == ConnState.CONNECTING) LoadingRow(adapterLine, c.muted)
         else if (adapterLine.isNotEmpty()) Text(adapterLine, color = c.muted, fontSize = 12.sp)
+
+        // Leistungsmessung (Prüfstand)
+        val lastRun = data.dynoRuns.firstOrNull()
+        AppCard(onClick = onOpenDyno) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Leistung messen", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        lastRun?.let { "Zuletzt ${it.peakPs.roundToInt()} PS · ${it.peakNm.roundToInt()} Nm" } ?: "PS und Drehmoment wie auf dem Prüfstand",
+                        color = c.muted, fontSize = 12.sp,
+                    )
+                }
+                Text("›", color = c.accent, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
 
         // 5. Nächste Erinnerung
         val next = data.reminders.minByOrNull { it.due }
