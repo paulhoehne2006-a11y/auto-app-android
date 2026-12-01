@@ -85,42 +85,69 @@ fun StartScreen(
 ) {
     val c = colors()
     ScreenColumn {
-        // 1. Kopfzeile
-        ScreenHeader(
-            title = data.profile.name,
-            subtitle = data.profile.model + if (data.isSample) " · Beispielwerte" else "",
-            trailing = { IconCircleButton(AppIcons.Settings, "Einstellungen", onOpenSettings) },
-        )
-
-        // 2. Das Auto frei auf dem Hintergrund (wie in der BMW-App), darunter ein cyanfarbenes Leuchten
-        Box(
-            Modifier.fillMaxWidth().height(230.dp),
-            contentAlignment = Alignment.BottomCenter,
+        // 1.+2. Bühne der Startseite: Begrüßung, Name, Live-Status und das Auto auf einer leuchtenden Fläche.
+        // So hebt sich „Zuhause“ klar von den anderen Seiten ab (die haben nur eine schlichte Kopfzeile).
+        val live = obd.conn == ConnState.CONNECTED
+        val stageShape = RoundedCornerShape(28.dp)
+        Column(
+            Modifier.fillMaxWidth()
+                .clip(stageShape)
+                .background(Brush.verticalGradient(listOf(c.accent.copy(alpha = 0.26f), c.accent.copy(alpha = 0.08f), c.card)))
+                .border(1.dp, c.accent.copy(alpha = 0.35f), stageShape)
+                .padding(start = 20.dp, end = 16.dp, top = 18.dp, bottom = 8.dp),
         ) {
-            // Leuchten unter dem Auto: ruhig, atmet stärker, solange der Adapter verbunden ist
-            val live = obd.conn == ConnState.CONNECTED
-            val glow by breathing(if (live) 0.22f else 0.10f, if (live) 0.55f else 0.18f, if (live) 1600 else 3200)
-            val glowColor = c.glow
-            Box(Modifier.matchParentSize().drawBehind {
-                val w = size.width
-                val h = size.height
-                drawOval(
-                    Brush.radialGradient(listOf(glowColor.copy(alpha = glow), Color.Transparent), center = Offset(w / 2, h * 0.86f), radius = w * 0.46f),
-                    topLeft = Offset(w * 0.04f, h * 0.62f), size = Size(w * 0.92f, h * 0.44f),
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(greeting().uppercase(), color = c.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    Text(data.profile.name, color = c.text, fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
+                    Text(data.profile.model + if (data.isSample) " · Beispielwerte" else "", color = c.muted, fontSize = 15.sp, lineHeight = 20.sp)
+                }
+                IconCircleButton(AppIcons.Settings, "Einstellungen", onOpenSettings)
+            }
+            // Live-Status direkt sichtbar: verbunden (grün, pulsiert) oder letzter Stand
+            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                val dotAlpha by breathing(if (live) 0.35f else 1f, 1f, if (live) 900 else 3200)
+                Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background((if (live) c.ok else c.muted).copy(alpha = dotAlpha)))
+                Text(
+                    when {
+                        live && obd.ecuOnline -> "  Live verbunden · Zündung an"
+                        live -> "  Adapter verbunden"
+                        data.vehicle != null -> "  Zuletzt gesehen ${ageText(data.vehicle.time)}"
+                        else -> "  Noch nicht verbunden"
+                    },
+                    color = if (live) c.text else c.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 )
-            })
-            // Das Auto fährt beim Öffnen herein
-            val drive = remember { Animatable(0f) }
-            LaunchedEffect(Unit) { drive.animateTo(1f, tween(1200, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))) }
-            HeroPicture(
-                data, store,
-                Modifier.fillMaxSize()
-                    .graphicsLayer {
-                        translationX = (1f - drive.value) * -size.width * 0.75f
-                        alpha = (drive.value * 1.8f).coerceAtMost(1f)
-                    }
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-            )
+            }
+
+            // Das Auto frei auf der Bühne, darunter ein Leuchten
+            Box(
+                Modifier.fillMaxWidth().height(220.dp),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                // Leuchten unter dem Auto: ruhig, atmet stärker, solange der Adapter verbunden ist
+                val glow by breathing(if (live) 0.28f else 0.14f, if (live) 0.65f else 0.24f, if (live) 1600 else 3200)
+                val glowColor = c.glow
+                Box(Modifier.matchParentSize().drawBehind {
+                    val w = size.width
+                    val h = size.height
+                    drawOval(
+                        Brush.radialGradient(listOf(glowColor.copy(alpha = glow), Color.Transparent), center = Offset(w / 2, h * 0.86f), radius = w * 0.46f),
+                        topLeft = Offset(w * 0.04f, h * 0.62f), size = Size(w * 0.92f, h * 0.44f),
+                    )
+                })
+                // Das Auto fährt beim Öffnen herein
+                val drive = remember { Animatable(0f) }
+                LaunchedEffect(Unit) { drive.animateTo(1f, tween(1200, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))) }
+                HeroPicture(
+                    data, store,
+                    Modifier.fillMaxSize()
+                        .graphicsLayer {
+                            translationX = (1f - drive.value) * -size.width * 0.75f
+                            alpha = (drive.value * 1.8f).coerceAtMost(1f)
+                        }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                )
+            }
         }
 
         // 3. Kilometerstand und Reichweite
@@ -230,6 +257,14 @@ fun StartScreen(
         // 7. Hinweis auf Beispielwerte
         if (data.isSample) SampleHint()
     }
+}
+
+/** Begrüßung nach Tageszeit – nur auf der Startseite. */
+private fun greeting(): String = when (now().hour) {
+    in 5..10 -> "Guten Morgen"
+    in 11..17 -> "Guten Tag"
+    in 18..22 -> "Guten Abend"
+    else -> "Gute Nacht"
 }
 
 private fun ageText(t: LocalDateTime): String {
