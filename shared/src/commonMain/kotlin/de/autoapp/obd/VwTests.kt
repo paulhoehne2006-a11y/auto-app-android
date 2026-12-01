@@ -64,7 +64,7 @@ object VwTests {
     private val vwGroupWmi = setOf("WVW", "WVG", "WV1", "WV2", "WAU", "WUA", "TMB", "VSS", "VWV", "1VW", "3VW", "9BW")
 
     /** VW-Konzern laut Fahrgestellnummer; ohne Fahrgestellnummer wird es probiert (die Antwort wird geprüft). */
-    fun mayBeVwGroup(vin: String?): Boolean = vin == null || vin.length < 3 || vin.take(3).uppercase() in vwGroupWmi
+    fun mayBeVwGroup(vin: String?): Boolean = vin == null || vin.length != 17 || vin.take(3).uppercase() in vwGroupWmi
 
     /** Kilometerstand aus der Antwort auf [odometer], nur wenn plausibel. */
     fun odometerKm(answer: String): Int? {
@@ -74,11 +74,8 @@ object VwTests {
         return km.takeIf { it in 1..1_999_999 }
     }
 
-    private fun hexOf(answer: String): String = answer.lines()
-        .map { it.replace(" ", "").uppercase() }
-        .map { it.substringAfter(':', it) } // Mehrzeilige Antworten („0: …“) zusammensetzen
-        .filter { l -> l.isNotEmpty() && l.all { it.isDigit() || it in 'A'..'F' } }
-        .joinToString("")
+    private fun hexOf(answer: String): String =
+        ObdParser.hexBytes(answer).joinToString("") { it.toString(16).uppercase().padStart(2, '0') }
 
     /**
      * Datenbytes einer positiven Antwort („62 <DID> <Daten>“), ohne Füllbytes (AA/55):

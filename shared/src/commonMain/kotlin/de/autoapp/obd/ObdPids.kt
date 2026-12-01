@@ -113,7 +113,23 @@ object ObdParser {
             hex.append(line)
         }
         val s = hex.toString()
-        return IntArray(s.length / 2) { s.substring(it * 2, it * 2 + 2).toInt(16) }
+        val all = IntArray(s.length / 2) { s.substring(it * 2, it * 2 + 2).toInt(16) }
+        return if (isMultiFrame) all else rawFrames(lines) ?: all
+    }
+
+    /**
+     * Rohe ISO-TP-Rahmen, wie der Carly lange Antworten zeigt: erste Zeile „10 LL …“ (LL = Länge),
+     * danach „21 …“, „22 …“. Gibt nur die Nutzdaten zurück, oder null, wenn es keine solchen Rahmen sind.
+     */
+    private fun rawFrames(lines: List<String>): IntArray? {
+        val frames = lines.map { it.replace(" ", "").uppercase() }
+            .filter { l -> l.length == 16 && l.all { it.isDigit() || it in 'A'..'F' } }
+        if (frames.size < 2 || frames[0][0] != '1') return null
+        if (frames.drop(1).any { it[0] != '2' }) return null
+        val bytes = frames.map { f -> IntArray(8) { f.substring(it * 2, it * 2 + 2).toInt(16) } }
+        val len = ((bytes[0][0] and 0x0F) shl 8) or bytes[0][1]
+        val data = bytes[0].drop(2) + bytes.drop(1).flatMap { it.drop(1) }
+        return data.take(len).toIntArray()
     }
 
     /** Daten-Bytes für eine Mode-01-Antwort (nach "41 xx"). null bei NO DATA. */
