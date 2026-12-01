@@ -287,3 +287,51 @@ Plattform-Code: `mobileMain/BleTransport.kt` (Bluetooth LE für iOS und Android)
   (bisher das App-Logo).
 - **120 Hz:** Option in den Einstellungen für flüssigere Bewegungen auf ProMotion-Displays (iPhone Pro).
 - **Leistungsmessung wie auf dem Prüfstand:** PS und Drehmoment aus einem Beschleunigungslauf ermitteln (Drehzahl, Geschwindigkeit, Fahrzeuggewicht).
+
+### Ganz zum Schluss: Veröffentlichung im App Store
+
+Erst angehen, wenn alles andere fertig ist (OBD-Werte, Tank/Reichweite, Design, Android).
+
+**1. Konto & Kosten**
+- [ ] Dem Apple Developer Program beitreten (99 €/Jahr). Danach läuft die App länger als 7 Tage.
+- [ ] Bundle-ID und App-Namen in App Store Connect anlegen.
+
+**2. Rechtliches (Deutschland/EU)**
+- [ ] Impressum (Name, Adresse, Kontakt)
+- [ ] Datenschutzerklärung nach DSGVO: Konto, Supabase-Server, Standort (Parkplatz), Bluetooth, Fotos/Dokumente
+- [ ] Beide online erreichbar machen (eigene Webseite oder GitHub Pages) und in der App verlinken
+- [ ] Haftungshinweis: OBD-Werte ohne Gewähr, nur lesen
+- [ ] Markennamen (VW, Carly, Golf) im Store-Text nur beschreibend verwenden
+
+**3. Pflichten in der App**
+- [ ] Konto direkt in der App löschen können (Pflicht bei Apple, wenn es Konten gibt)
+- [ ] Info.plist: verständliche Begründungen für Bluetooth, Standort und Fotos/Kamera
+- [ ] Datenschutz-Manifest (`PrivacyInfo.xcprivacy`)
+- [ ] Testzugang für Apples Prüfer (Demo-Modus oder Testkonto, mit Erklärung, wie man ohne Auto testet)
+
+**4. Technik**
+- [ ] Mit echtem Entwicklerzertifikat signieren statt mit dem 7-Tage-Skript
+- [ ] Versionsnummer und Build-Nummer festlegen
+- [ ] Auf mehreren iPhones testen (klein, groß, ältere iOS-Version)
+- [ ] Mindestens einen zweiten Adapter testen (BLE oder WLAN)
+- [ ] Verhalten bei Fehlern prüfen (kein Absturz): Adapter weg, kein Netz, Zündung aus
+
+**5. Store-Eintrag**
+- [ ] App-Icon in 1024 × 1024
+- [ ] Screenshots (6,7"- und 6,5"-iPhone)
+- [ ] Beschreibung, Untertitel, Schlüsselwörter (Deutsch, eventuell Englisch)
+- [ ] Kategorie (z. B. Navigation oder Dienstprogramme) und Altersfreigabe
+- [ ] Datenschutz-Angaben in App Store Connect ausfüllen
+- [ ] Support-Webseite oder Support-E-Mail
+
+**6. Testen & Einreichen**
+- [ ] TestFlight: Freunde testen lassen (1–2 Wochen)
+- [ ] Zur Prüfung einreichen (dauert meistens 1–3 Tage)
+- [ ] Bei Ablehnung: Begründung lesen, nachbessern, neu einreichen
+
+**Optional: Android (Google Play)**
+- [ ] Entwicklerkonto (einmalig etwa 25 $)
+- [ ] Android-Build reparieren (scheitert im Moment an den Tests)
+- [ ] Mit echtem Adapter auf Android testen
+- [ ] Pflicht-Testphase: 12 Tester, 14 Tage lang
+- [ ] Danach dieselben Punkte wie oben (Datenschutz, Screenshots, Beschreibung)
