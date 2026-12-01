@@ -15,6 +15,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
@@ -94,6 +95,7 @@ import de.autoapp.obd.ui.LoadingScreen
 import de.autoapp.obd.ui.BackTarget
 import de.autoapp.obd.ui.LocalBackTarget
 import de.autoapp.obd.ui.SystemBack
+import de.autoapp.obd.ui.SegmentedControl
 import de.autoapp.obd.ui.swipeBack
 import androidx.compose.runtime.CompositionLocalProvider
 import de.autoapp.obd.ui.RechnungenScreen
@@ -107,11 +109,13 @@ import de.autoapp.obd.ui.colors
 enum class Tab(val label: String, val icon: ImageVector) {
     START("Start", AppIcons.Home),
     VERBRAUCH("Verbrauch", AppIcons.Chart),
-    SERVICE("Service", AppIcons.Wrench),
     TANKEN("Tanken", AppIcons.Fuel),
-    RECHNUNGEN("Rechnungen", AppIcons.Receipt),
-    ABE("ABE", AppIcons.Shield),
+    /** Service, Rechnungen und ABE zusammen – oben umschaltbar. */
+    SERVICE("Service", AppIcons.Wrench),
 }
+
+/** Bereiche im Reiter „Service“. */
+private enum class Section(val label: String) { SERVICE("Service"), RECHNUNGEN("Rechnungen"), ABE("ABE") }
 
 private enum class Overlay { SETTINGS, ADAPTER, DYNO, TRIPS, COSTS }
 
@@ -142,6 +146,7 @@ private fun AppContent(store: AppStore) {
     var overlay by remember { mutableStateOf<Overlay?>(null) }
     /** Vorher offene Reiter fürs Zurückwischen (neuester zuletzt). */
     val tabHistory = remember { mutableStateListOf<Tab>() }
+    var section by remember { mutableStateOf(Section.SERVICE) }
     fun goTab(t: Tab) {
         if (t == tab) return
         tabHistory.remove(t)
@@ -271,6 +276,7 @@ private fun AppContent(store: AppStore) {
         // Auf den Reitern: zurück zum vorigen Reiter, sonst zur Startseite
         backTarget.tabs = when {
             overlay != null || tab == Tab.START -> null
+            tab == Tab.SERVICE && section != Section.SERVICE -> ({ section = Section.SERVICE })
             tabHistory.isNotEmpty() -> ({ tab = tabHistory.removeAt(tabHistory.lastIndex) })
             else -> ({ tab = Tab.START })
         }
@@ -313,25 +319,45 @@ private fun AppContent(store: AppStore) {
                                 onOpenDyno = { overlay = Overlay.DYNO },
                                 onOpenTrips = { overlay = Overlay.TRIPS },
                                 onOpenCosts = { overlay = Overlay.COSTS },
-                                onOpenService = { goTab(Tab.SERVICE) },
+                                onOpenService = { section = Section.SERVICE; goTab(Tab.SERVICE) },
                                 backgroundLocationOk = backgroundLocationOk,
                             )
                             Tab.VERBRAUCH -> VerbrauchScreen(data = data, store = store)
-                            Tab.SERVICE -> ServiceScreen(
-                                data = data, store = store, obd = obdState,
-                                onReadDtcs = obd::readDtcs,
-                                onOpenAdapter = { overlay = Overlay.ADAPTER },
-                            )
                             Tab.TANKEN -> TankenScreen(data = data, store = store, onOpenSettings = { overlay = Overlay.SETTINGS })
-                            Tab.RECHNUNGEN -> RechnungenScreen(
-                                data = data, store = store,
-                                openInvoiceId = openInvoiceId,
-                                onInvoiceOpened = { openInvoiceId = null },
-                            )
-                            Tab.ABE -> AbeScreen(
-                                data = data, store = store,
-                                onOpenInvoice = { id -> openInvoiceId = id; goTab(Tab.RECHNUNGEN) },
-                            )
+                            Tab.SERVICE -> Column(Modifier.fillMaxSize()) {
+                                SegmentedControl(
+                                    Section.entries.map { it.label }, section.ordinal, { section = Section.entries[it] },
+                                    Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp),
+                                )
+                                Box(Modifier.weight(1f)) {
+                                    AnimatedContent(
+                                        targetState = section,
+                                        transitionSpec = {
+                                            val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                                            (slideInHorizontally { it / 6 * dir } + fadeIn()) togetherWith (slideOutHorizontally { -it / 6 * dir } + fadeOut())
+                                        },
+                                        contentAlignment = Alignment.TopCenter,
+                                        label = "Bereich",
+                                    ) { sec ->
+                                        when (sec) {
+                                            Section.SERVICE -> ServiceScreen(
+                                                data = data, store = store, obd = obdState,
+                                                onReadDtcs = obd::readDtcs,
+                                                onOpenAdapter = { overlay = Overlay.ADAPTER },
+                                            )
+                                            Section.RECHNUNGEN -> RechnungenScreen(
+                                                data = data, store = store,
+                                                openInvoiceId = openInvoiceId,
+                                                onInvoiceOpened = { openInvoiceId = null },
+                                            )
+                                            Section.ABE -> AbeScreen(
+                                                data = data, store = store,
+                                                onOpenInvoice = { id -> openInvoiceId = id; section = Section.RECHNUNGEN },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

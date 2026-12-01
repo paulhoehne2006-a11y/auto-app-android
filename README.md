@@ -43,8 +43,9 @@ installieren darf: erlauben. Der Link zeigt immer auf die neueste Version.
 **Reiter**
 - **Start:** Kilometerstand, Reichweite, Tank, Verbrauch, Fehler- und Batteriestatus, nächste Erinnerung, Parkplatz
 - **Verbrauch:** Tankbuch, Verbrauch Voll-zu-Voll
-- **Service:** Serviceheft, Erinnerungen (HU, Reifen …), Fehlercodes vom Auto
 - **Tanken:** Spritpreise (mit Tankerkönig-Schlüssel)
+- **Service** – oben umschaltbar zwischen drei Bereichen:
+- **Service:** Serviceheft, Erinnerungen (HU, Reifen …), Fehlercodes vom Auto
 - **Rechnungen:** scannen (iPhone-Dokumentenscanner), aus Fotos oder als PDF; sortiert nach Jahr und Kategorie, Suche, Summen
 - **ABE:** Anbauteile mit ABE, Gutachten oder Prüfzeichen, Auflagen, Abnahme, Eintragung, Einbau- und Kaufdaten, Scans;
   zeigt, welche Papiere ins Auto gehören
