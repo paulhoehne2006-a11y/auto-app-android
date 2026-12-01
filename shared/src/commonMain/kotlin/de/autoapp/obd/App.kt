@@ -66,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.autoapp.obd.data.AppStore
+import de.autoapp.obd.data.Consumption
 import de.autoapp.obd.data.Parking
 import de.autoapp.obd.data.now
 import de.autoapp.obd.ui.AdapterScreen
@@ -135,8 +136,17 @@ private fun AppContent(store: AppStore) {
                     is ObdEvent.Snapshot -> store.updateVehicle(ev.status)
                     is ObdEvent.Parked -> {
                         store.updateVehicle(ev.status)
+                        // Parkplatz immer mit dem Stand beim Abstellen merken – auch ohne GPS
+                        val d = store.data.value
                         val r = locationProvider.current()
-                        if (r is LocationResult.Ok) store.setParking(Parking(now(), r.lat, r.lon, note = ev.note))
+                        val ok = r as? LocationResult.Ok
+                        store.setParking(
+                            Parking(
+                                now(), ok?.lat, ok?.lon,
+                                note = if (ok != null) ev.note else "${ev.note} (ohne GPS)",
+                                odometerKm = d.odometerKm, fuelLiters = d.fuelLiters, rangeKm = Consumption.rangeKm(d),
+                            )
+                        )
                     }
                 }
                 store.sync.syncNow()

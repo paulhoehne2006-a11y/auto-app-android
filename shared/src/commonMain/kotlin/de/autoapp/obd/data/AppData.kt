@@ -64,6 +64,10 @@ data class Parking(
     val lat: Double? = null,
     val lon: Double? = null,
     val note: String = "",
+    /** Stand beim Abstellen (vom Adapter), zum Abgleich. */
+    val odometerKm: Int? = null,
+    val fuelLiters: Double? = null,
+    val rangeKm: Int? = null,
 )
 
 @Serializable
@@ -82,6 +86,11 @@ data class AppData(
     /** Geschätzter Tankinhalt in Litern (von Hand oder nach Volltankung). */
     val fuelLiters: Double? = null,
     val fuelUpdated: LocalDateTime? = null,
+    /** Vom Auto gelernter Verbrauch (l/100 km): Tankabnahme über gefahrene Kilometer. */
+    val learnedAvg: Double? = null,
+    /** Startpunkt der laufenden Messung für [learnedAvg]: Kilometerstand und Liter. */
+    val fuelTrackKm: Int? = null,
+    val fuelTrackL: Double? = null,
     val refuels: List<Refuel> = emptyList(),
     val services: List<ServiceEntry> = emptyList(),
     val reminders: List<Reminder> = emptyList(),
@@ -242,12 +251,17 @@ class AppStore(
         _data.update { d ->
             val km = status.odometerKm?.takeIf { it > (d.odometerKm ?: 0) }
             val pct = status.fuelLevelPct
+            val liters = pct?.let { it * d.profile.tankCapacityL / 100 }
+            val learn = Consumption.learn(d, status.odometerKm, liters)
             d.copy(
                 vehicle = d.vehicle?.updatedWith(status) ?: status,
                 odometerKm = km ?: d.odometerKm,
                 settingsUpdatedAt = if (km != null) stamp() else d.settingsUpdatedAt,
-                fuelLiters = if (pct != null) pct * d.profile.tankCapacityL / 100 else d.fuelLiters,
+                fuelLiters = liters ?: d.fuelLiters,
                 fuelUpdated = if (pct != null) status.time else d.fuelUpdated,
+                learnedAvg = learn.avg,
+                fuelTrackKm = learn.trackKm,
+                fuelTrackL = learn.trackL,
             )
         }
     }

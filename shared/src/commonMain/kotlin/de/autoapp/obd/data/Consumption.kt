@@ -77,12 +77,38 @@ object Consumption {
         }
     }
 
+    /**
+     * Verbrauch für die Reichweite: aus den Tankbelegen, sonst vom Auto gelernt,
+     * sonst ein typischer Wert für die Kraftstoffart (Diesel 5,5, Benzin 7,0 l/100 km).
+     */
+    fun rangeAverage(data: AppData): Double =
+        average(data.refuels)?.takeIf { it > 0 } ?: data.learnedAvg
+            ?: if (data.profile.fuelType.contains("Diesel", true)) 5.5 else 7.0
+
     /** Restreichweite aus Tankinhalt und Durchschnittsverbrauch. */
     fun rangeKm(data: AppData): Int? {
         val fuel = data.fuelLiters ?: return null
-        val avg = average(data.refuels) ?: return null
-        if (avg <= 0) return null
-        return (fuel / avg * 100).toInt()
+        return (fuel / rangeAverage(data) * 100).toInt()
+    }
+
+    data class Learn(val avg: Double?, val trackKm: Int?, val trackL: Double?)
+
+    /**
+     * Lernt den Verbrauch aus Kilometerstand und Tankinhalt vom Adapter: Nach mindestens 50 km
+     * und 2 l Abnahme wird (Liter ÷ km × 100) gemittelt. Nachtanken startet die Messung neu.
+     */
+    fun learn(d: AppData, km: Int?, liters: Double?): Learn {
+        val same = Learn(d.learnedAvg, d.fuelTrackKm, d.fuelTrackL)
+        if (km == null || liters == null) return same
+        val tKm = d.fuelTrackKm
+        val tL = d.fuelTrackL
+        if (tKm == null || tL == null || liters > tL + 2 || km < tKm) return Learn(d.learnedAvg, km, liters)
+        val dKm = km - tKm
+        val dL = tL - liters
+        if (dKm < 50 || dL < 2) return same
+        val avg = dL / dKm * 100
+        if (avg !in 2.0..25.0) return Learn(d.learnedAvg, km, liters)
+        return Learn(d.learnedAvg?.let { (it + avg) / 2 } ?: avg, km, liters)
     }
 }
 

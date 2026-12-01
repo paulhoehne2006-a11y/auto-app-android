@@ -157,7 +157,7 @@ fun StartScreen(
                 if (upd != null) Text("Stand ${upd.hhmm()}", color = c.muted, fontSize = 12.sp)
             }
             CardDivider()
-            val avg = Consumption.average(data.refuels)
+            val avg = Consumption.average(data.refuels) ?: data.learnedAvg
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 44.dp)
                     .clickable(role = Role.Button, onClick = onOpenVerbrauch),
@@ -169,6 +169,7 @@ fun StartScreen(
                         withStyle(SpanStyle(color = c.accent, fontWeight = FontWeight.Bold)) {
                             append(if (avg != null) "${avg.de(1)} l/100 km" else "–")
                         }
+                        if (avg == null) append("  (Reichweite mit ${Consumption.rangeAverage(data).de(1)} geschätzt)")
                     },
                     color = c.text, fontSize = 14.sp, modifier = Modifier.weight(1f),
                 )
@@ -280,6 +281,13 @@ private fun ParkingCard(parking: Parking?, store: AppStore) {
                     if (parking.note.isNotBlank() && parking.note != "ohne GPS") {
                         Text(parking.note, color = c.muted, fontSize = 12.sp)
                     }
+                    // Abgleich: Stand beim Abstellen
+                    val snap = listOfNotNull(
+                        parking.odometerKm?.let { "${it.de()} km" },
+                        parking.fuelLiters?.let { "Tank ca. ${it.de(0)} l" },
+                        parking.rangeKm?.let { "Reichweite ca. ${it.de()} km" },
+                    )
+                    if (snap.isNotEmpty()) Text("Beim Abstellen: " + snap.joinToString(" · "), color = c.text, fontSize = 13.sp)
                 } else {
                     Text("Kein Parkplatz gespeichert", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     Text("Die App speichert den Standort, wenn du den Adapter trennst.", color = c.muted, fontSize = 12.sp)
