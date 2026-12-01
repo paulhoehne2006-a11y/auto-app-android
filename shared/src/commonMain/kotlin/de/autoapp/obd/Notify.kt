@@ -19,11 +19,12 @@ expect fun rememberNotifier(): Notifier
  * Wann eine Mitteilung kommt – bewusst selten:
  * - nach dem Abstellen höchstens eine pro 30 Minuten (Ort, km, Tank, Reichweite),
  * - beim erkannten Nachtanken,
- * - einmal, wenn die Reichweite unter 60 km fällt (bis zum nächsten Tanken).
+ * - einmal bei 100 km Reichweite mit Hinweis, einmal unter 60 km (jeweils bis zum nächsten Tanken).
  */
 object Notices {
     const val PARK_GAP_MS = 30 * 60_000L
     const val LOW_RANGE_KM = 60
+    const val PLAN_RANGE_KM = 100
 
     data class Notice(val id: String, val title: String, val body: String)
 
@@ -49,5 +50,16 @@ object Notices {
         val r = de.autoapp.obd.data.Consumption.rangeKm(d) ?: return null
         if (r >= LOW_RANGE_KM) return null
         return Notice("range", "Bald tanken", "Noch ca. ${r.de()} km Reichweite")
+    }
+
+    /** Einmal bei 100 km: rechtzeitig planen, statt auf der letzten Rille zu suchen. */
+    fun planRefuel(d: AppData): Notice? {
+        if (!d.notifyEnabled || d.range100Notified || d.lowRangeNotified) return null
+        val r = de.autoapp.obd.data.Consumption.rangeKm(d) ?: return null
+        if (r > PLAN_RANGE_KM || r < LOW_RANGE_KM) return null
+        val tip = if (d.profile.fuelType.contains("Diesel", true))
+            "Diesel nie leer fahren – sonst kann Luft ins System kommen und der Motor springt nicht mehr an."
+        else "Ganz leer fahren schadet der Kraftstoffpumpe."
+        return Notice("range", "Noch ca. ${r.de()} km Reichweite", "Zeit, den nächsten Tankstopp einzuplanen. $tip")
     }
 }

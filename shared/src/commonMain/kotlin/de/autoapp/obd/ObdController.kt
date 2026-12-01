@@ -80,6 +80,7 @@ sealed interface ObdEvent {
  */
 class ObdController(private val scope: CoroutineScope, dataDir: String? = null) {
     private val memory = AdapterMemory(dataDir)
+    private val recorder = DriveRecorder(dataDir) { log(it) }
     private val _state = MutableStateFlow(ObdUiState(remembered = memory.load()))
     val state: StateFlow<ObdUiState> = _state.asStateFlow()
 
@@ -367,39 +368,63 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
         var silentCycles = 0
         var lastProbe = clock.markNow()
         var lastSave = clock.markNow()
+        var lastBeat = clock.markNow()
+        var lastRecord = clock.markNow()
+        var searchTried = false
+        var wasForeground = appInForeground.value
         while (true) {
-            if (!appInForeground.value) {
-                _state.update { it.copy(polling = false) }
-                appInForeground.first { it }
+            val foreground = appInForeground.value
+            if (foreground && !wasForeground) {
                 // Zurück in der App: frische Werte holen
                 val snap = readSnapshot(e, full = false)
                 if (real) _events.trySend(ObdEvent.Snapshot(snap))
                 lastSave = clock.markNow()
             }
+            wasForeground = foreground
             val online = _state.value.ecuOnline
-            _state.update { it.copy(polling = pollWanted && online) }
+            val recording = _dyno.value.recording
+            // Live-Werte nur mit sichtbarer App; im Hintergrund reicht ein Herzschlag
+            val polling = foreground && pollWanted && online
+            _state.update { it.copy(polling = polling) }
             try {
                 // Batterie nur jede fünfte Runde, wenn Live-Werte laufen (mehr Zeit für Ladedruck & Co.)
-                val recording = _dyno.value.recording
-                if (!recording && (!(online && pollWanted) || pollRound % 5 == 0)) {
+                if (foreground && !recording && (!polling || pollRound % 5 == 0)) {
                     val volts = ObdParser.voltage(e.send("ATRV"))
                     _state.update { it.copy(batteryVolts = volts ?: it.batteryVolts) }
                 }
-                if (online && (pollWanted || recording)) {
+                if (online && (polling || recording)) {
                     silentCycles = if (if (recording) dynoBurst(e) else pollOnce(e)) 0 else silentCycles + 1
-                    if (silentCycles >= 5) {
-                        // Steuergerät schweigt: Zündung aus, Auto abgestellt
-                        silentCycles = 0
-                        _state.update { it.copy(ecuOnline = false, polling = false) }
-                        if (real && drove) _events.trySend(ObdEvent.Parked(statusFromLive(), "Automatisch beim Abstellen"))
-                        drove = false
-                    }
+                } else if (online && lastBeat.elapsedNow() >= 3.seconds) {
+                    // Herzschlag: merkt sofort, wenn die Zündung aus ist – auch mit dem Handy in der Tasche
+                    lastBeat = clock.markNow()
+                    val rpm = readLive(e, ObdPids.RPM)
+                    val speed = readLive(e, ObdPids.SPEED)
+                    silentCycles = if (rpm || speed) 0 else silentCycles + 1
+                }
+                if (online && silentCycles >= (if (polling || recording) 5 else 3)) {
+                    // Steuergerät schweigt: Zündung aus, Auto abgestellt
+                    silentCycles = 0
+                    _state.update { it.copy(ecuOnline = false, polling = false) }
+                    if (real && drove) _events.trySend(ObdEvent.Parked(statusFromLive(), "Automatisch beim Abstellen"))
+                    drove = false
                 } else if (!online && lastProbe.elapsedNow() > 30.seconds) {
                     lastProbe = clock.markNow()
                     if (probeEcu(e)) {
                         val snap = readSnapshot(e, full = true)
                         if (real) _events.trySend(ObdEvent.Snapshot(snap))
                         lastSave = clock.markNow()
+                    }
+                }
+                // Fahrtenschreiber für Reichweite/Verbrauch aus dem Kombi (nur VW-Konzern)
+                val vin = _state.value.vin?.takeIf { it != VIN_UNAVAILABLE }
+                if (real && _state.value.ecuOnline && !recording && VehicleProfiles.readVwExtras(brandProfile, vin)) {
+                    if (!recorder.searchDone && !searchTried) {
+                        searchTried = true
+                        recorder.search(e)
+                    } else if (lastRecord.elapsedNow() > 60.seconds) {
+                        lastRecord = clock.markNow()
+                        recorder.record(e, now().toString(), lastGood[ObdPids.ODOMETER], lastGood[ObdPids.FUEL_LEVEL],
+                            lastGood[ObdPids.SPEED], lastGood[ObdPids.RPM])
                     }
                 }
                 failures = 0
@@ -410,9 +435,12 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
             }
             if (real && _state.value.ecuOnline && lastSave.elapsedNow() > 5.minutes) {
                 lastSave = clock.markNow()
+                // Kilometerstand und Tank auch während der Fahrt frisch halten (für den Abgleich beim Abstellen)
+                if (ObdPids.ODOMETER.code !in supported) runCatching { readVwOdometer(e) }.getOrNull()?.let { lastGood[ObdPids.ODOMETER] = it }
+                runCatching { readVwFuel(e) }
                 _events.trySend(ObdEvent.Snapshot(statusFromLive()))
             }
-            delay(if (_dyno.value.recording) 0 else if (pollWanted && _state.value.ecuOnline) 50 else 2_000)
+            delay(if (recording) 0 else if (polling) 50 else if (_state.value.ecuOnline) 300 else 2_000)
         }
     }
 

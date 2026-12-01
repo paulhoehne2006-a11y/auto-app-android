@@ -289,6 +289,15 @@ Plattform-Code: `mobileMain/BleTransport.kt` (Bluetooth LE für iOS und Android)
 - **Leistung messen** (Startseite): PS und Drehmoment aus einem Lauf im 3. Gang. Während der Messung liest der Adapter nur Drehzahl
   und Tempo; Übersetzung aus Tempo ÷ Drehzahl, Kraft = Masse × Beschleunigung + Luft- und Rollwiderstand, 15 % Antriebsverlust.
   Code: `Dyno.kt`, getestet mit einem simulierten Golf (340 Nm, 150 PS, Abweichung unter 6 %).
+- **Abstellen sofort erkennen, auch mit dem Handy in der Tasche:** Solange das Auto an ist, ortet die App laufend (iOS lässt sie
+  dadurch im Hintergrund weiterlaufen) und fragt alle 3 s die Drehzahl ab. Antwortet das Steuergerät dreimal nicht, gilt das Auto
+  als abgestellt: Parkplatz = letzte Position aus der Fahrt, Zeit = letzte Antwort des Motors. Vorher kam das erst beim Abreißen
+  der Bluetooth-Verbindung, oft Minuten später und an einem anderen Ort. Im Stand nur grobe Ortswechsel (weckt die App beim Losfahren).
+- **Hinweis bei 100 km Reichweite** (Tankstopp planen, bei Diesel: nie leer fahren), zusätzlich zur Warnung unter 60 km.
+- **Kennungssuche für Reichweite und Verbrauch wie im Tacho** (`DriveRecorder.kt`): einmal eine große Suche im Kombi (auch in der
+  erweiterten Diagnosesitzung 10 03, nur lesend) und im Motorsteuergerät, Treffer in `kennungen.txt`; danach jede Minute eine Zeile
+  in `fahrdaten.csv`. Beide Dateien liegen im App-Ordner und lassen sich per `xcrun devicectl device copy from --domain-type
+  appDataContainer --domain-identifier de.tillnoack.autoapp --source "Library/Application Support/AutoApp/fahrdaten.csv"` holen.
 
 ### Für später
 

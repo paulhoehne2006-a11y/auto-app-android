@@ -114,6 +114,8 @@ object ReadOnlyGuard {
         "SH", "CRA", "AR", "AT0", "AT1", "AT2", "ST", "CAF0", "CAF1", "D", "M0", "PC",
     )
 
+    private val sessionCommands = setOf("1001", "1003", "3E00", "3E80")
+
     fun check(cmd: String) {
         val c = cmd.replace(" ", "").uppercase()
         if (c.isEmpty()) throw ObdException("Leerer Befehl")
@@ -123,6 +125,9 @@ object ReadOnlyGuard {
             throw ObdException("AT-Befehl gesperrt (nur Lesen erlaubt): $cmd")
         }
         if (!c.all { it.isDigit() || it in 'A'..'F' }) throw ObdException("Ungültiger Befehl: $cmd")
+        // Diagnosesitzung wechseln (Standard/erweitert) und „Tester anwesend“: ändern nichts am Auto,
+        // manche Messwerte gibt das Kombiinstrument nur in der erweiterten Sitzung heraus.
+        if (c in sessionCommands) return
         if (c.length >= 2 && c.substring(0, 2) in allowedServices) return
         throw ObdException("Befehl gesperrt, App ist nur lesend: $cmd")
     }

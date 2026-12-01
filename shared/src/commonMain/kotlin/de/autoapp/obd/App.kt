@@ -55,6 +55,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -155,22 +157,25 @@ private fun AppContent(store: AppStore) {
                     Notices.refuel(store.data.value, added, price?.price)?.let { notifier.notify(it.id, it.title, it.body) }
                 }
                 // Einmal warnen, wenn die Reichweite knapp wird
+                Notices.planRefuel(store.data.value)?.let { notifier.notify(it.id, it.title, it.body); store.setRange100Notified(true) }
                 Notices.lowRange(store.data.value)?.let { notifier.notify(it.id, it.title, it.body); store.setLowRangeNotified(true) }
                 when (ev) {
                     is ObdEvent.Snapshot -> Unit
                     is ObdEvent.Parked -> {
                         // Parkplatz immer mit dem Stand beim Abstellen merken – auch ohne GPS
                         val d = store.data.value
-                        val r = locationProvider.current()
-                        val ok = r as? LocationResult.Ok
+                        val nowMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
+                        // Position aus der Fahrt (genau am Auto), sonst jetzt orten
+                        val ok = locationProvider.lastFix?.takeIf { nowMs - it.timeMs < 20 * 60_000L }
+                            ?.let { LocationResult.Ok(it.lat, it.lon, it.accuracyM) }
+                            ?: locationProvider.current() as? LocationResult.Ok
                         store.setParking(
                             Parking(
-                                now(), ok?.lat, ok?.lon,
+                                ev.status.ecuTime ?: now(), ok?.lat, ok?.lon,
                                 note = if (ok != null) ev.note else "${ev.note} (ohne GPS)",
                                 odometerKm = d.odometerKm, fuelLiters = d.fuelLiters, rangeKm = Consumption.rangeKm(d),
                             )
                         )
-                        val nowMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
                         Notices.parked(store.data.value, nowMs, ok != null)?.let {
                             notifier.notify(it.id, it.title, it.body)
                             store.markParkNotice(nowMs)
@@ -184,6 +189,12 @@ private fun AppContent(store: AppStore) {
     // Wer den Adapter dauerhaft nutzt, braucht den Standort auch mit dem Handy in der Tasche
     val autoConnect = obdState.remembered?.auto == true
     LaunchedEffect(autoConnect) { if (autoConnect) locationProvider.requestBackgroundAccess() }
+    // Während der Fahrt orten (genauer Parkplatz, App bleibt im Hintergrund wach); läuft auch ohne sichtbare App
+    LaunchedEffect(obd, autoConnect) {
+        obd.state.map { it.conn == ConnState.CONNECTED && it.ecuOnline }.distinctUntilChanged().collect { driving ->
+            locationProvider.setTracking(if (driving) Tracking.DRIVING else if (autoConnect) Tracking.WAITING else Tracking.OFF)
+        }
+    }
 
     AppTheme(dark = data.darkMode) {
         val c = colors()

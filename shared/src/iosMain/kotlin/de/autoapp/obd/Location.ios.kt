@@ -14,7 +14,10 @@ import platform.CoreLocation.kCLAuthorizationStatusAuthorizedWhenInUse
 import platform.CoreLocation.kCLAuthorizationStatusDenied
 import platform.CoreLocation.kCLAuthorizationStatusNotDetermined
 import platform.CoreLocation.kCLAuthorizationStatusRestricted
+import platform.CoreLocation.kCLDistanceFilterNone
 import platform.CoreLocation.kCLLocationAccuracyBest
+import platform.Foundation.NSDate
+import platform.Foundation.timeIntervalSince1970
 import platform.Foundation.NSBundle
 import platform.Foundation.NSError
 import platform.darwin.NSObject
@@ -25,6 +28,9 @@ private class IosLocationProvider : LocationProvider {
     private val manager = CLLocationManager()
     private var onAuth: (() -> Unit)? = null
     private var onLocation: ((LocationResult) -> Unit)? = null
+    private var fix: TimedFix? = null
+    private var mode = Tracking.OFF
+    override val lastFix: TimedFix? get() = fix
 
     private val delegate = object : NSObject(), CLLocationManagerDelegateProtocol {
         override fun locationManagerDidChangeAuthorization(manager: CLLocationManager) {
@@ -37,6 +43,7 @@ private class IosLocationProvider : LocationProvider {
             val loc = didUpdateLocations.lastOrNull() as? CLLocation ?: return
             val (lat, lon) = loc.coordinate.useContents { latitude to longitude }
             val acc = loc.horizontalAccuracy.takeIf { it >= 0 }
+            fix = TimedFix(lat, lon, acc, (loc.timestamp.timeIntervalSince1970 * 1000).toLong())
             onLocation?.also { onLocation = null }?.invoke(LocationResult.Ok(lat, lon, acc))
         }
 
@@ -63,7 +70,39 @@ private class IosLocationProvider : LocationProvider {
         }
     }
 
+    override fun setTracking(mode: Tracking) {
+        if (mode == this.mode) return
+        val s = manager.authorizationStatus
+        val allowed = s == kCLAuthorizationStatusAuthorizedAlways || s == kCLAuthorizationStatusAuthorizedWhenInUse
+        when (mode) {
+            Tracking.DRIVING -> {
+                if (!allowed) return
+                if (backgroundModeEnabled) manager.allowsBackgroundLocationUpdates = true
+                manager.pausesLocationUpdatesAutomatically = false
+                manager.showsBackgroundLocationIndicator = false
+                manager.distanceFilter = 10.0
+                manager.stopMonitoringSignificantLocationChanges()
+                manager.startUpdatingLocation()
+            }
+            Tracking.WAITING -> {
+                manager.stopUpdatingLocation()
+                manager.distanceFilter = kCLDistanceFilterNone
+                if (s == kCLAuthorizationStatusAuthorizedAlways) manager.startMonitoringSignificantLocationChanges()
+            }
+            Tracking.OFF -> {
+                manager.stopUpdatingLocation()
+                manager.stopMonitoringSignificantLocationChanges()
+                manager.distanceFilter = kCLDistanceFilterNone
+            }
+        }
+        this.mode = mode
+    }
+
     override suspend fun current(): LocationResult {
+        // Laufende Ortung: frische Position ist schon da
+        if (mode == Tracking.DRIVING) {
+            fix?.takeIf { nowMs() - it.timeMs < 30_000 }?.let { return LocationResult.Ok(it.lat, it.lon, it.accuracyM) }
+        }
         if (manager.authorizationStatus == kCLAuthorizationStatusNotDetermined) {
             withTimeoutOrNull(60_000) {
                 suspendCancellableCoroutine<Unit> { cont ->
@@ -89,6 +128,8 @@ private class IosLocationProvider : LocationProvider {
         } ?: LocationResult.Unavailable("Standort konnte nicht ermittelt werden (Zeitüberschreitung).")
     }
 }
+
+private fun nowMs(): Long = (NSDate().timeIntervalSince1970 * 1000).toLong()
 
 @Composable
 actual fun rememberLocationProvider(): LocationProvider = remember { IosLocationProvider() }

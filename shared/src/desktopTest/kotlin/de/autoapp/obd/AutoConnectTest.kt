@@ -82,10 +82,11 @@ private class FakeCar : ObdTransport {
 class AutoConnectTest {
     private fun withController(
         car: FakeCar = FakeCar(),
+        dataDir: String? = null,
         block: suspend (ObdController, FakeCar, MutableList<ObdEvent>) -> Unit,
     ) = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)) // wie der Hauptthread
-        val obd = ObdController(scope)
+        val obd = ObdController(scope, dataDir)
         val events = mutableListOf<ObdEvent>()
         scope.launch { obd.events.collect { synchronized(events) { events += it } } }
         obd.connect(DiscoveredAdapter("AA:BB", "vLinker Test", AdapterKind.BLE, null) { car })
@@ -96,8 +97,8 @@ class AutoConnectTest {
         }
     }
 
-    private suspend fun waitFor(what: String, cond: () -> Boolean) {
-        withTimeout(10_000) { while (!cond()) delay(20) }
+    private suspend fun waitFor(what: String, timeoutMs: Long = 10_000, cond: () -> Boolean) {
+        withTimeout(timeoutMs) { while (!cond()) delay(20) }
         assertTrue(cond(), what)
     }
 
@@ -211,5 +212,41 @@ class AutoConnectTest {
         val sent = synchronized(car.commands) { car.commands.toList() }
         assertTrue("ATZ" !in sent, "ATZ startet manche BLE-Adapter neu: $sent")
         assertEquals("ELM327 v1.5", obd.state.value.elmVersion)
+    }
+
+    @Test
+    fun abstellenWirdAuchMitAppImHintergrundErkannt() = withController { obd, car, events ->
+        waitFor("online") { obd.state.value.ecuOnline }
+        val fg = appInForeground as kotlinx.coroutines.flow.MutableStateFlow<Boolean>
+        fg.value = false
+        try {
+            delay(500)
+            car.ignition = false
+            // Herzschlag alle 3 s, nach 3 stillen Schlägen gilt das Auto als abgestellt
+            waitFor("Abstellen im Hintergrund", 20_000) { synchronized(events) { events.any { it is ObdEvent.Parked } } }
+            assertEquals(ConnState.CONNECTED, obd.state.value.conn)
+        } finally {
+            fg.value = true
+        }
+    }
+
+    @Test
+    fun kennungssucheSchreibtTrefferInDatei() {
+        val dir = java.nio.file.Files.createTempDirectory("autoapp").toString()
+        withController(FakeCar().apply { standardOdometer = false; standardFuel = false }, dir) { obd, _, _ ->
+            waitFor("Suche fertig", 30_000) { obd.state.value.log.any { it.startsWith("Suche fertig") } }
+        }
+        val text = java.io.File(dir, "kennungen.txt").readText()
+        assertTrue(text.startsWith("SUCHE 1"), text)
+        assertTrue("K 2203 03 B8 F8" in text && "K 22D4 14" in text, text)
+    }
+
+    @Test
+    fun sitzungswechselIstErlaubtSchreibenNicht() {
+        ReadOnlyGuard.check("1003")
+        ReadOnlyGuard.check("1001")
+        for (bad in listOf("1002", "2E2203", "3101", "1101", "04", "14FF")) {
+            assertTrue(runCatching { ReadOnlyGuard.check(bad) }.isFailure, bad)
+        }
     }
 }

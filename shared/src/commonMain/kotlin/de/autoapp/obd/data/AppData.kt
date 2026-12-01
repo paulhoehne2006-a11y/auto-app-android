@@ -114,6 +114,8 @@ data class AppData(
     val notifyEnabled: Boolean = true,
     val lastParkNoticeMs: Long = 0,
     val lowRangeNotified: Boolean = false,
+    /** Hinweis bei 100 km Reichweite schon gezeigt (bis zum nächsten Tanken). */
+    val range100Notified: Boolean = false,
     /** Gespeicherte Leistungsmessungen, neueste zuerst. */
     val dynoRuns: List<DynoRun> = emptyList(),
     /** Startpunkt der laufenden Messung für [learnedAvg]: Kilometerstand und Liter. */
@@ -231,6 +233,7 @@ class AppStore(
     fun setNotifyEnabled(on: Boolean) = _data.update { it.copy(notifyEnabled = on) }
     fun markParkNotice(ms: Long) = _data.update { it.copy(lastParkNoticeMs = ms) }
     fun setLowRangeNotified(v: Boolean) = _data.update { it.copy(lowRangeNotified = v) }
+    fun setRange100Notified(v: Boolean) = _data.update { it.copy(range100Notified = v) }
 
     fun setBrand(brand: String) = _data.update { it.copy(profile = it.profile.copy(brand = brand), settingsUpdatedAt = stamp()) }
     fun setMassKg(kg: Int) = _data.update { it.copy(profile = it.profile.copy(massKg = kg.coerceIn(500, 4000)), settingsUpdatedAt = stamp()) }
@@ -264,6 +267,7 @@ class AppStore(
                 fuelLiters = if (fullTank) d.profile.tankCapacityL else d.fuelLiters,
                 fuelUpdated = if (fullTank) now() else d.fuelUpdated,
                 lowRangeNotified = false,
+                range100Notified = false,
             )
         }
 
@@ -271,7 +275,7 @@ class AppStore(
     fun addAutoRefuel(date: LocalDate, odometerKm: Int, liters: Double, pricePerLiter: Double, fullTank: Boolean, station: String) =
         _data.update { d ->
             val r = Refuel(id(), date, odometerKm, liters, pricePerLiter, fullTank, updatedAt = stamp(), auto = true, station = station)
-            d.copy(refuels = (d.refuels + r).sortedBy { it.odometerKm }, lowRangeNotified = false)
+            d.copy(refuels = (d.refuels + r).sortedBy { it.odometerKm }, lowRangeNotified = false, range100Notified = false)
         }
 
     fun setRefuelPrice(id: Long, pricePerLiter: Double) = _data.update { d ->

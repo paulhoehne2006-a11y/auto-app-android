@@ -84,5 +84,12 @@ class DynoTest {
         assertNull(Notices.lowRange(d), "181 km ist noch genug")
         assertNotNull(Notices.lowRange(d.copy(fuelLiters = 3.0)))
         assertNull(Notices.lowRange(d.copy(fuelLiters = 3.0, lowRangeNotified = true)), "nur einmal bis zum Tanken")
+        // 100-km-Hinweis: 5 l bei 5,5 l/100 km ≈ 91 km
+        val plan = Notices.planRefuel(d.copy(fuelLiters = 5.0))
+        assertNotNull(plan)
+        assertTrue(plan.body.contains("Diesel"))
+        assertNull(Notices.planRefuel(d), "181 km: noch kein Hinweis")
+        assertNull(Notices.planRefuel(d.copy(fuelLiters = 5.0, range100Notified = true)), "nur einmal")
+        assertNull(Notices.planRefuel(d.copy(fuelLiters = 3.0)), "unter 60 km kommt die andere Warnung")
     }
 }
