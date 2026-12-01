@@ -17,12 +17,15 @@ expect fun rememberNotifier(): Notifier
 
 /**
  * Wann eine Mitteilung kommt – bewusst selten:
- * - nach dem Abstellen höchstens eine pro 30 Minuten (Ort, km, Tank, Reichweite),
+ * - nach dem Abstellen höchstens eine pro 10 Minuten (Ort, km, Tank, Reichweite),
+ * - Batterie schwach / lädt nicht: höchstens einmal am Tag,
+ * - Rußfilter-Reinigung läuft bzw. wurde durchs Abstellen unterbrochen: höchstens alle 30 Minuten,
  * - beim erkannten Nachtanken,
  * - einmal bei 100 km Reichweite mit Hinweis, einmal unter 60 km (jeweils bis zum nächsten Tanken).
  */
 object Notices {
-    const val PARK_GAP_MS = 30 * 60_000L
+    const val PARK_GAP_MS = 10 * 60_000L
+    const val DAY_MS = 24 * 60 * 60_000L
     const val LOW_RANGE_KM = 60
     const val PLAN_RANGE_KM = 100
 
@@ -61,5 +64,35 @@ object Notices {
             "Diesel nie leer fahren – sonst kann Luft ins System kommen und der Motor springt nicht mehr an."
         else "Ganz leer fahren schadet der Kraftstoffpumpe."
         return Notice("range", "Noch ca. ${r.de()} km Reichweite", "Zeit, den nächsten Tankstopp einzuplanen. $tip")
+    }
+
+    /**
+     * Batterie: Ruhespannung (Motor seit 3 min aus) unter 12,2 V = schwach, unter 11,9 V = fast leer;
+     * Ladespannung (Motor läuft) unter 13,0 V = Lichtmaschine lädt vermutlich nicht.
+     */
+    fun battery(d: AppData, volts: Double, engineRunning: Boolean, nowMs: Long): Notice? {
+        if (!d.notifyEnabled || nowMs - d.lastBatteryNoticeMs < DAY_MS) return null
+        val v = volts.de(1)
+        return when {
+            engineRunning && volts < 13.0 && volts > 9.0 ->
+                Notice("battery", "Batterie wird kaum geladen", "Nur $v V bei laufendem Motor (normal 13,5–14,7 V). Lichtmaschine oder Kabel prüfen lassen.")
+            !engineRunning && volts < 11.9 && volts > 9.0 ->
+                Notice("battery", "Batterie fast leer", "Nur $v V im Stand. Bald eine längere Fahrt machen oder laden – sonst springt das Auto evtl. nicht an.")
+            !engineRunning && volts < 12.2 && volts > 9.0 ->
+                Notice("battery", "Batterie schwach", "$v V im Stand (voll: 12,6 V). Kurzstrecken und Kälte entladen sie – mal länger fahren oder laden.")
+            else -> null
+        }
+    }
+
+    /** Rußfilter reinigt sich gerade: nicht abstellen. */
+    fun dpfRegen(d: AppData, nowMs: Long): Notice? {
+        if (!d.notifyEnabled || nowMs - d.lastDpfNoticeMs < PARK_GAP_MS * 3) return null
+        return Notice("dpf", "Rußfilter reinigt sich gerade", "Wenn möglich noch 10–15 Minuten weiterfahren und nicht abstellen.")
+    }
+
+    /** Abgestellt, während die Reinigung lief. */
+    fun dpfInterrupted(d: AppData, nowMs: Long): Notice? {
+        if (!d.notifyEnabled) return null
+        return Notice("dpf", "Rußfilter-Reinigung unterbrochen", "Bei der nächsten Fahrt möglichst 15–20 Minuten Landstraße oder Autobahn fahren, damit sie fertig wird.")
     }
 }

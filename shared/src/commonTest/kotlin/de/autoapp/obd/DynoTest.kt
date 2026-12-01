@@ -79,7 +79,7 @@ class DynoTest {
         val d = AppData(odometerKm = 243_960, fuelLiters = 10.0, profile = CarProfile(name = "Mein Golf"))
         val n = assertNotNull(Notices.parked(d, nowMs = 10_000_000, hasGps = true))
         assertTrue(n.body.contains("243.960 km") && n.body.contains("Reichweite"), n.body)
-        assertNull(Notices.parked(d.copy(lastParkNoticeMs = 9_000_000), nowMs = 10_000_000, hasGps = true), "nicht zweimal in 30 min")
+        assertNull(Notices.parked(d.copy(lastParkNoticeMs = 9_500_000), nowMs = 10_000_000, hasGps = true), "nicht zweimal in 10 min")
         assertNull(Notices.parked(d.copy(notifyEnabled = false), 10_000_000, true), "abgeschaltet")
         assertNull(Notices.lowRange(d), "181 km ist noch genug")
         assertNotNull(Notices.lowRange(d.copy(fuelLiters = 3.0)))

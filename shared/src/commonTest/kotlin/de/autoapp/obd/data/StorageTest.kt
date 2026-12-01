@@ -135,7 +135,7 @@ class StorageTest {
             storage.save(saved)
 
             val store = AppStore(storage = storage, scope = scope)
-            assertEquals(saved, store.data.value)
+            assertEquals(saved.copy(fuelScale = 1), store.data.value)
         } finally {
             scope.cancel()
             cleanup(dir, "autoapp.json", "autoapp.json.tmp")

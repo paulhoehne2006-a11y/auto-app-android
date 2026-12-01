@@ -106,10 +106,14 @@ fun ServiceScreen(data: AppData, store: AppStore, obd: ObdUiState, onReadDtcs: (
                     }
                     else -> codes.forEachIndexed { i, code ->
                         if (i > 0) CardDivider()
+                        val info = de.autoapp.obd.DtcText.describe(code, obd.milOn)
                         ListRow(
                             title = code,
-                            subtitle = DtcInfo[code.uppercase()] ?: "Bedeutung unbekannt – im Netz nachschlagen",
-                            trailing = { Icon(AppIcons.Warning, null, tint = c.warn, modifier = Modifier.size(22.dp)) },
+                            subtitle = (DtcInfo[code.uppercase()] ?: info.text) + " · " + info.urgency.label,
+                            trailing = {
+                                Icon(AppIcons.Warning, null, modifier = Modifier.size(22.dp),
+                                    tint = if (info.urgency == de.autoapp.obd.DtcText.Urgency.LOW) c.muted else c.warn)
+                            },
                         )
                     }
                 }

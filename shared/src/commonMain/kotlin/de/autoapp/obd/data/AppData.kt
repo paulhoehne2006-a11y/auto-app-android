@@ -73,6 +73,42 @@ data class Parking(
     val rangeKm: Int? = null,
 )
 
+/** Eine Fahrt fürs Fahrtenbuch: automatisch vom Losfahren (Zündung an) bis zum Abstellen. */
+@Serializable
+data class Trip(
+    val id: Long,
+    val start: LocalDateTime,
+    val end: LocalDateTime? = null,
+    val startKm: Int? = null,
+    val endKm: Int? = null,
+    val startLat: Double? = null,
+    val startLon: Double? = null,
+    val startAddress: String = "",
+    val endLat: Double? = null,
+    val endLon: Double? = null,
+    val endAddress: String = "",
+    val startFuelL: Double? = null,
+    val endFuelL: Double? = null,
+    /** Aus Einspritzmenge × Drehzahl aufsummiert (VW-Diesel), genauer als der Tankstand. */
+    val fuelUsedL: Double? = null,
+    val maxKmh: Int? = null,
+    /** Dienstfahrt (für das Finanzamt), sonst privat. */
+    val business: Boolean = false,
+    val note: String = "",
+) {
+    val km: Int? get() = if (startKm != null && endKm != null && endKm >= startKm) endKm - startKm else null
+
+    /** Verbrauch der Fahrt: Einspritzmenge, sonst Tankstand-Differenz (grob, ab 1 l). */
+    val liters: Double? get() = fuelUsedL?.takeIf { it > 0 }
+        ?: if (startFuelL != null && endFuelL != null && startFuelL - endFuelL >= 1) startFuelL - endFuelL else null
+
+    val litersPer100: Double? get() {
+        val k = km ?: return null
+        val l = liters ?: return null
+        return if (k >= 3) l / k * 100 else null
+    }
+}
+
 /** Ergebnis einer Leistungsmessung (Beschleunigung in einem Gang). */
 @Serializable
 data class DynoRun(
@@ -118,6 +154,14 @@ data class AppData(
     val range100Notified: Boolean = false,
     /** Gespeicherte Leistungsmessungen, neueste zuerst. */
     val dynoRuns: List<DynoRun> = emptyList(),
+    /** Fahrtenbuch, neueste zuerst. */
+    val trips: List<Trip> = emptyList(),
+    /** Fahrt, die gerade läuft (Zündung an). */
+    val currentTrip: Trip? = null,
+    /** 1 = Tank aus dem Kombi wird als Liter gelesen (vorher fälschlich als Prozent). */
+    val fuelScale: Int = 0,
+    val lastBatteryNoticeMs: Long = 0,
+    val lastDpfNoticeMs: Long = 0,
     /** Startpunkt der laufenden Messung für [learnedAvg]: Kilometerstand und Liter. */
     val fuelTrackKm: Int? = null,
     val fuelTrackL: Double? = null,
@@ -200,13 +244,44 @@ class AppStore(
 
     private fun loadOrSample(): AppData = when (val r = storage?.load()) {
         null, LoadResult.Missing -> SampleData.create()
-        is LoadResult.Ok -> r.data
+        is LoadResult.Ok -> migrate(r.data)
         is LoadResult.Broken -> {
             _storageProblem.value = "Gespeicherte Daten waren nicht lesbar (${r.reason})." +
                 (r.backupName?.let { " Die Datei wurde als $it aufgehoben." } ?: "") + " Es wurden Beispieldaten geladen."
             SampleData.create()
         }
     }
+
+    /**
+     * Golf 7: Der Tankwert aus dem Kombi (22D4) ist in Litern, nicht in Prozent (20 bei 180 km Reichweite und
+     * 10 l/100 km im Tacho). Bisher wurde er halbiert: Tank, gelernter Verbrauch und erkannte Tankungen waren falsch.
+     */
+    private fun migrate(d: AppData): AppData {
+        if (d.fuelScale >= 1 || d.isSample) return d.copy(fuelScale = 1)
+        return d.copy(
+            fuelScale = 1,
+            fuelLiters = d.fuelLiters?.let { (it * 2).coerceAtMost(d.profile.tankCapacityL) },
+            learnedAvg = null, fuelTrackKm = null, fuelTrackL = null,
+            refuels = d.refuels.map { if (it.auto) it.copy(liters = it.liters * 2) else it },
+            vehicle = d.vehicle?.copy(fuelLevelPct = d.vehicle.fuelLevelPct?.let { (it * 2).coerceAtMost(100.0) }),
+        )
+    }
+
+    fun startTrip(t: Trip) = _data.update { it.copy(currentTrip = t) }
+
+    /** Schließt die laufende Fahrt ab (unter 0,3 km und ohne km-Stand: verworfen). */
+    fun endTrip(update: (Trip) -> Trip) = _data.update { d ->
+        val cur = d.currentTrip ?: return@update d
+        val t = update(cur)
+        val keep = (t.km ?: 0) >= 1 || (t.fuelUsedL ?: 0.0) > 0.05
+        d.copy(currentTrip = null, trips = if (keep) (listOf(t) + d.trips).take(2000) else d.trips)
+    }
+
+    fun updateCurrentTrip(update: (Trip) -> Trip) = _data.update { d -> d.currentTrip?.let { d.copy(currentTrip = update(it)) } ?: d }
+    fun setTripBusiness(id: Long, business: Boolean) = _data.update { d -> d.copy(trips = d.trips.map { if (it.id == id) it.copy(business = business) else it }) }
+    fun removeTrip(id: Long) = _data.update { d -> d.copy(trips = d.trips.filterNot { it.id == id }) }
+    fun markBatteryNotice(ms: Long) = _data.update { it.copy(lastBatteryNoticeMs = ms) }
+    fun markDpfNotice(ms: Long) = _data.update { it.copy(lastDpfNoticeMs = ms) }
 
     private suspend fun save(d: AppData) {
         val s = storage ?: return

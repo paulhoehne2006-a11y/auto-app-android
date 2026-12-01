@@ -73,8 +73,25 @@ sealed interface ObdEvent {
     /** Neue Werte vom Auto. */
     data class Snapshot(val status: VehicleStatus) : ObdEvent
     /** Auto abgestellt oder Adapter weg, nachdem gefahren wurde: Parkplatz merken. */
-    data class Parked(val status: VehicleStatus, val note: String) : ObdEvent
+    data class Parked(val status: VehicleStatus, val note: String, val trip: TripStats = TripStats()) : ObdEvent
+    /** Zündung an: neue Fahrt beginnt. */
+    data class TripStart(val status: VehicleStatus) : ObdEvent
+    /** Bordspannung nach 3 min Motor aus (Ruhespannung) bzw. 3 min Motor an (Ladespannung). */
+    data class Battery(val volts: Double, val engineRunning: Boolean) : ObdEvent
+    /** Rußfilter-Reinigung hat begonnen. */
+    data class DpfRegen(val active: Boolean) : ObdEvent
 }
+
+/** Was während der Fahrt mitgezählt wurde. */
+data class TripStats(
+    /** Aus Einspritzmenge × Drehzahl aufsummiert, null ohne diese Werte. */
+    val fuelUsedL: Double? = null,
+    val maxKmh: Int? = null,
+    /** Gefahrene km seit dem letzten gelesenen Kilometerstand (aus dem Tempo). */
+    val kmSinceOdometer: Double = 0.0,
+    /** Beim Abstellen lief gerade eine Rußfilter-Reinigung. */
+    val dpfInterrupted: Boolean = false,
+)
 
 /**
  * Steuert Suche, Verbindung und das Auslesen. Plattformunabhängig.
@@ -85,6 +102,7 @@ sealed interface ObdEvent {
 class ObdController(private val scope: CoroutineScope, dataDir: String? = null) {
     private val memory = AdapterMemory(dataDir)
     private val recorder = DriveRecorder(dataDir) { log(it) }
+    private val eventLog = EventLog(dataDir)
     private val _state = MutableStateFlow(ObdUiState(remembered = memory.load()))
     val state: StateFlow<ObdUiState> = _state.asStateFlow()
 
@@ -102,6 +120,110 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
 
     /** Fahrzeugprofil aus den Einstellungen (Automatisch / Allgemein / VW-Konzern). */
     var brandProfile: BrandProfile = BrandProfile.AUTO
+
+    /** Tankgröße (Liter) – der Kombi meldet Liter, die Live-Kachel zeigt Prozent. */
+    var tankCapacityL: Double = 50.0
+
+    // ---------- VW-Zusatzwerte, Fahrt, Batterie ----------
+    private val clock = TimeSource.Monotonic
+    private var dashAvg: Double? = null
+    private val engineVals = mutableMapOf<String, Double>()
+    private var engineValsAt: TimeSource.Monotonic.ValueTimeMark? = null
+    private var dpfRegen = false
+    private var injWorks: Boolean? = null
+    private var tripFuel = 0.0
+    private var tripFuelSeen = false
+    private var tripMaxKmh = 0
+    private var kmSinceOdo = 0.0
+    private var onlineSince: TimeSource.Monotonic.ValueTimeMark? = null
+    private var offlineSince: TimeSource.Monotonic.ValueTimeMark? = null
+    private var chargeChecked = false
+    private var restChecked = false
+
+    private fun vwAllowed(): Boolean =
+        VehicleProfiles.readVwExtras(brandProfile, _state.value.vin?.takeIf { it != VIN_UNAVAILABLE })
+
+    /** Neue Fahrt: Zähler zurück, Ereignis an die App. */
+    private fun beginTrip(real: Boolean, snap: VehicleStatus) {
+        log("Zündung an – Fahrt beginnt (${if (appInForeground.value) "App offen" else "App im Hintergrund"})")
+        tripFuel = 0.0; tripFuelSeen = false; tripMaxKmh = 0; kmSinceOdo = 0.0
+        onlineSince = clock.markNow(); offlineSince = null; chargeChecked = false; restChecked = false
+        dpfRegen = false
+        if (real) _events.trySend(ObdEvent.TripStart(snap))
+    }
+
+    private fun tripStats() = TripStats(
+        fuelUsedL = tripFuel.takeIf { tripFuelSeen },
+        maxKmh = tripMaxKmh.takeIf { it > 0 },
+        kmSinceOdometer = kmSinceOdo,
+        dpfInterrupted = dpfRegen && (engineValsAt?.elapsedNow()?.let { it < 90.seconds } == true),
+    )
+
+    private fun liveList(online: Boolean) = (ObdPids.LIVE + VwExtras.LIVE).map { p ->
+        LiveValue(p, null, if (p.code > 0xFF) false else !online || p.code in supported)
+    }
+
+    private fun setLive(p: Pid, v: Double?) {
+        if (v == null) return
+        _state.update { s -> s.copy(live = s.live.map { if (it.pid == p) it.copy(value = v, supported = true) else it }) }
+    }
+
+    /** Öl, Rußfilter (alle 20 s, VW). Erweiterte Sitzung wie bei VCDS, danach zurück. */
+    private suspend fun readEngineExtras(e: Elm327) {
+        val answers = runCatching {
+            e.sendAll(listOf("ATSH7E0", "ATCRA7E8", "1003") + VwExtras.engineDids.map { "22$it" }, finally = listOf("1001") + VwTests.reset)
+        }.getOrNull() ?: return
+        VwExtras.engineDids.forEachIndexed { i, did ->
+            val b = VwExtras.bytes("7E0", "7E8", did, answers[3 + i]) ?: return@forEachIndexed
+            VwExtras.value(did, b)?.let { engineVals[did] = it }
+        }
+        engineValsAt = clock.markNow()
+        setLive(VwExtras.OIL, engineVals["11BE"])
+        setLive(VwExtras.SOOT, engineVals["1ABE"] ?: engineVals["2609"])
+        setLive(VwExtras.DPF_TEMP, engineVals["11B2"])
+        val hot = listOfNotNull(engineVals["11B2"], engineVals["10F9"]).any { it >= VwExtras.REGEN_TEMP_C }
+        if (hot && !dpfRegen) _events.trySend(ObdEvent.DpfRegen(true))
+        dpfRegen = hot
+    }
+
+    /** Einspritzmenge → Verbrauch jetzt, und für die Fahrt aufsummieren. */
+    private var lastInj: TimeSource.Monotonic.ValueTimeMark? = null
+
+    private suspend fun readInjection(e: Elm327) {
+        val answers = runCatching {
+            e.sendAll(listOf("ATSH7E0", "ATCRA7E8", "22${VwExtras.INJECTION_DID}"), finally = VwTests.reset)
+        }.getOrNull() ?: return
+        val b = VwExtras.bytes("7E0", "7E8", VwExtras.INJECTION_DID, answers[2])
+        val mg = b?.let { VwExtras.value(VwExtras.INJECTION_DID, it) }
+        if (mg == null) {
+            if (answers[2].replace(" ", "").contains("7F22")) injWorks = false
+            return
+        }
+        injWorks = true
+        val rpm = lastGood[ObdPids.RPM] ?: return
+        val lph = VwExtras.litersPerHour(mg, rpm)
+        val prev = lastInj
+        lastInj = clock.markNow()
+        if (prev != null) {
+            val dt = prev.elapsedNow().inWholeMilliseconds
+            if (dt in 1..15_000) { tripFuel += lph * dt / 3_600_000.0; tripFuelSeen = true }
+        }
+        setLive(VwExtras.FUEL_NOW, lph)
+    }
+
+    /** Strecke aus dem Tempo zwischen zwei Kilometerstand-Abfragen. */
+    private var lastDist: TimeSource.Monotonic.ValueTimeMark? = null
+
+    private fun integrateDistance() {
+        val v = lastGood[ObdPids.SPEED] ?: return
+        val prev = lastDist
+        lastDist = clock.markNow()
+        if (v > tripMaxKmh) tripMaxKmh = v.roundToInt()
+        if (prev != null) {
+            val dt = prev.elapsedNow().inWholeMilliseconds
+            if (dt in 1..15_000) kmSinceOdo += v * dt / 3_600_000.0
+        }
+    }
 
     // ---------- Leistungsmessung ----------
 
@@ -171,7 +293,10 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
         startAuto()
     }
 
-    private fun log(line: String) = _state.update { it.copy(log = (it.log + line).takeLast(400)) }
+    private fun log(line: String) {
+        _state.update { it.copy(log = (it.log + line).takeLast(400)) }
+        eventLog.add(line)
+    }
 
     // ---------- Suche ----------
 
@@ -325,12 +450,13 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
                 if (online) { drove = true; lastEcuTime = now() }
                 _state.update {
                     it.copy(conn = ConnState.CONNECTED, elmVersion = version, protocol = protocol, ecuOnline = online,
-                        live = ObdPids.LIVE.map { p -> LiveValue(p, null, !online || p.code in supported) })
+                        live = liveList(online))
                 }
                 connected = true
                 if (real && toRemember != null) rememberAdapter(toRemember)
                 val snap = readSnapshot(e, full = true)
                 if (real) _events.trySend(ObdEvent.Snapshot(snap))
+                if (online) beginTrip(real, snap)
             }
             coroutineScope {
                 val lost = CompletableDeferred<Unit>()
@@ -358,7 +484,8 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
                 val last = statusFromLive()
                 if (drove) {
                     drove = false
-                    _events.trySend(ObdEvent.Parked(last, "Automatisch beim Trennen vom Adapter"))
+                    log("Adapter getrennt nach Fahrt – Parkplatz wird gespeichert")
+                    _events.trySend(ObdEvent.Parked(last, "Automatisch beim Trennen vom Adapter", tripStats()))
                 } else {
                     _events.trySend(ObdEvent.Snapshot(last))
                 }
@@ -386,6 +513,7 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
         var wasForeground = appInForeground.value
         while (true) {
             val foreground = appInForeground.value
+            if (foreground != wasForeground) log(if (foreground) "App im Vordergrund" else "App im Hintergrund")
             if (foreground && !wasForeground) {
                 // Zurück in der App: frische Werte holen
                 val snap = readSnapshot(e, full = false)
@@ -417,14 +545,37 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
                     // Steuergerät schweigt: Zündung aus, Auto abgestellt
                     silentCycles = 0
                     _state.update { it.copy(ecuOnline = false, polling = false) }
-                    if (real && drove) _events.trySend(ObdEvent.Parked(statusFromLive(), "Automatisch beim Abstellen"))
+                    log("Steuergerät schweigt – abgestellt erkannt (${if (foreground) "App offen" else "App im Hintergrund"}, gefahren: $drove)")
+                    if (real && drove) _events.trySend(ObdEvent.Parked(statusFromLive(), "Automatisch beim Abstellen", tripStats()))
                     drove = false
+                    offlineSince = clock.markNow(); restChecked = false; onlineSince = null
                 } else if (!online && lastProbe.elapsedNow() > 30.seconds) {
                     lastProbe = clock.markNow()
                     if (probeEcu(e)) {
                         val snap = readSnapshot(e, full = true)
                         if (real) _events.trySend(ObdEvent.Snapshot(snap))
+                        beginTrip(real, snap)
                         lastSave = clock.markNow()
+                    }
+                }
+                val nowOnline = _state.value.ecuOnline
+                if (nowOnline && !recording) {
+                    integrateDistance()
+                    if (vwAllowed()) {
+                        if (injWorks != false && (lastInj?.elapsedNow()?.let { it >= 3.seconds } != false)) readInjection(e)
+                        if (engineValsAt?.elapsedNow()?.let { it >= 20.seconds } != false) readEngineExtras(e)
+                    }
+                    // Ladespannung einmal nach 3 min Motor an
+                    if (!chargeChecked && onlineSince?.elapsedNow()?.let { it >= 3.minutes } == true && (lastGood[ObdPids.RPM] ?: 0.0) > 500) {
+                        chargeChecked = true
+                        ObdParser.voltage(e.send("ATRV"))?.let { if (real) _events.trySend(ObdEvent.Battery(it, true)) }
+                    }
+                } else if (!nowOnline && !restChecked && offlineSince?.elapsedNow()?.let { it >= 3.minutes } == true) {
+                    // Ruhespannung einmal 3 min nach dem Abstellen (solange der Adapter noch wach ist)
+                    restChecked = true
+                    ObdParser.voltage(e.send("ATRV"))?.let {
+                        _state.update { s -> s.copy(batteryVolts = it) }
+                        if (real) _events.trySend(ObdEvent.Battery(it, false))
                     }
                 }
                 // Fahrtenschreiber für Reichweite/Verbrauch aus dem Kombi (nur VW-Konzern)
@@ -435,6 +586,9 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
                         recorder.search(e)
                     } else if (lastRecord.elapsedNow() > 60.seconds) {
                         lastRecord = clock.markNow()
+                        // Kilometerstand, Tank und Tacho-Durchschnitt jede Minute frisch (genaue Fahrten, Abgleich beim Abstellen)
+                        if (ObdPids.ODOMETER.code !in supported) readVwOdometer(e)?.let { lastGood[ObdPids.ODOMETER] = it; kmSinceOdo = 0.0 }
+                        readVwFuel(e)
                         recorder.record(e, now().toString(), lastGood[ObdPids.ODOMETER], lastGood[ObdPids.FUEL_LEVEL],
                             lastGood[ObdPids.SPEED], lastGood[ObdPids.RPM])
                     }
@@ -499,7 +653,7 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
         drove = true
         lastEcuTime = now()
         _state.update {
-            it.copy(ecuOnline = true, live = ObdPids.LIVE.map { p -> LiveValue(p, null, p.code in supported) })
+            it.copy(ecuOnline = true, live = liveList(true))
         }
         return true
     }
@@ -533,10 +687,12 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
 
     private suspend fun readVwOdometer(e: Elm327): Double? = readVw(e, VwTests.odometer, VwTests::odometerKm)?.toDouble()
 
-    /** Tank aus dem Kombi, wenn der Motor keinen liefert; erscheint dann auch als Live-Wert. */
+    /** Tank aus dem Kombi (Liter), wenn der Motor keinen liefert; erscheint dann auch als Live-Wert (Prozent). Dazu Ø-Verbrauch. */
     private suspend fun readVwFuel(e: Elm327) {
+        readVw(e, VwExtras.dashAvg, VwExtras::dashAvgValue)?.let { dashAvg = it }
         if (ObdPids.FUEL_LEVEL.code in supported) return
-        val v = readVw(e, VwTests.fuel, VwTests::fuelValue) ?: return
+        val liters = readVw(e, VwTests.fuel, VwTests::fuelValue) ?: return
+        val v = (liters / tankCapacityL * 100).coerceIn(0.0, 100.0)
         lastGood[ObdPids.FUEL_LEVEL] = v
         _state.update { s -> s.copy(live = s.live.map { if (it.pid == ObdPids.FUEL_LEVEL) it.copy(value = v, supported = true) else it }) }
     }
@@ -578,6 +734,12 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
             vin = s.vin?.takeIf { it != VIN_UNAVAILABLE },
             ecuTime = lastEcuTime,
             adapter = s.remembered?.name ?: s.adapterLabel,
+            dashAvgL100 = dashAvg,
+            oilC = engineVals["11BE"],
+            dpfSootG = engineVals["1ABE"] ?: engineVals["2609"],
+            dpfKmSinceRegen = engineVals["1ABA"],
+            dpfInletC = engineVals["11B2"],
+            dpfRegenActive = if (engineVals.isEmpty()) null else dpfRegen,
         )
     }
 

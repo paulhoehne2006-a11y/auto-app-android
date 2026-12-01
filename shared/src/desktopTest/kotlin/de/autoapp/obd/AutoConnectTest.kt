@@ -57,7 +57,7 @@ private class FakeCar : ObdTransport {
             cmd == "ATRV" -> if (ignition) "14.2V" else "12.5V"
             cmd.startsWith("AT") -> "OK"
             !ignition -> "NO DATA"
-            cmd == "0100" -> "41 00 08 30 00 01" // 05, 0B, 0C, weiter bei 20
+            cmd == "0100" -> "41 00 08 38 00 01" // 05, 0B, 0C, 0D, weiter bei 20
             cmd == "010B" -> "41 0B C8" // 200 kPa → ca. 1 bar Ladedruck
             cmd == "0120" -> if (standardFuel) "41 20 00 02 00 01" else "41 20 00 00 00 01" // 2F, weiter bei 40
             cmd == "0140" -> "41 40 00 00 00 01"
@@ -125,8 +125,8 @@ class AutoConnectTest {
         waitFor("Snapshot") { synchronized(events) { events.any { it is ObdEvent.Snapshot } } }
         val s = synchronized(events) { events.filterIsInstance<ObdEvent.Snapshot>().first().status }
         assertEquals(243_960, s.odometerKm, "03 B8 F8 = 243 960 km, Füllbyte AA nicht mitgezählt")
-        assertEquals(20.0, s.fuelLevelPct, "Tank aus dem Kombi (22D4)")
-        assertTrue(obd.state.value.live.any { it.pid == ObdPids.FUEL_LEVEL && it.value == 20.0 }, "Tank auch als Live-Wert")
+        assertEquals(40.0, s.fuelLevelPct, "Tank aus dem Kombi (22D4): 20 l von 50 l")
+        assertTrue(obd.state.value.live.any { it.pid == ObdPids.FUEL_LEVEL && it.value == 40.0 }, "Tank auch als Live-Wert")
         assertEquals("7DF", car.header, "Adresse danach zurückgesetzt")
         val before = synchronized(car.commands) { car.commands.size }
         waitFor("Live-Werte danach") { synchronized(car.commands) { car.commands.drop(before).any { it == "010C" } } }
@@ -264,5 +264,16 @@ class AutoConnectTest {
         car.rpm = 4050
         waitFor("stoppt von selbst") { !obd.dyno.value.recording }
         assertTrue(obd.dyno.value.reachedStop)
+    }
+
+    @Test
+    fun fahrtBeginntUndEndetMitStrecke() = withController { obd, car, events ->
+        waitFor("Fahrt beginnt") { synchronized(events) { events.any { it is ObdEvent.TripStart } } }
+        delay(1500)
+        car.ignition = false
+        waitFor("Abstellen") { synchronized(events) { events.any { it is ObdEvent.Parked } } }
+        val p = synchronized(events) { events.filterIsInstance<ObdEvent.Parked>().single() }
+        assertEquals(50, p.trip.maxKmh)
+        assertTrue(p.trip.kmSinceOdometer > 0.0, "Strecke aus dem Tempo")
     }
 }

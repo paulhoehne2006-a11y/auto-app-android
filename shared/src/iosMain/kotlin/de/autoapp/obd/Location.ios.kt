@@ -14,7 +14,10 @@ import platform.CoreLocation.kCLAuthorizationStatusAuthorizedWhenInUse
 import platform.CoreLocation.kCLAuthorizationStatusDenied
 import platform.CoreLocation.kCLAuthorizationStatusNotDetermined
 import platform.CoreLocation.kCLAuthorizationStatusRestricted
+import platform.CoreLocation.CLGeocoder
+import platform.CoreLocation.CLPlacemark
 import platform.CoreLocation.kCLDistanceFilterNone
+import platform.CoreLocation.kCLLocationAccuracyHundredMeters
 import platform.CoreLocation.kCLLocationAccuracyBest
 import platform.Foundation.NSDate
 import platform.Foundation.timeIntervalSince1970
@@ -70,37 +73,62 @@ private class IosLocationProvider : LocationProvider {
         }
     }
 
+    override val backgroundAllowed: Boolean get() = manager.authorizationStatus == kCLAuthorizationStatusAuthorizedAlways
+
     override fun setTracking(mode: Tracking) {
         if (mode == this.mode) return
         val s = manager.authorizationStatus
         val allowed = s == kCLAuthorizationStatusAuthorizedAlways || s == kCLAuthorizationStatusAuthorizedWhenInUse
         when (mode) {
-            Tracking.DRIVING -> {
+            Tracking.DRIVING, Tracking.STANDBY -> {
                 if (!allowed) return
                 if (backgroundModeEnabled) manager.allowsBackgroundLocationUpdates = true
                 manager.pausesLocationUpdatesAutomatically = false
                 manager.showsBackgroundLocationIndicator = false
-                manager.distanceFilter = 10.0
+                // Nicht stoppen und neu starten: einmal laufende Ortung darf im Hintergrund weiterlaufen
+                // (auch mit „Beim Verwenden“), ein Neustart aus dem Hintergrund bräuchte „Immer“.
+                if (mode == Tracking.DRIVING) {
+                    manager.desiredAccuracy = kCLLocationAccuracyBest
+                    manager.distanceFilter = 10.0
+                } else {
+                    manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+                    manager.distanceFilter = 200.0
+                }
                 manager.stopMonitoringSignificantLocationChanges()
                 manager.startUpdatingLocation()
             }
             Tracking.WAITING -> {
                 manager.stopUpdatingLocation()
+                manager.desiredAccuracy = kCLLocationAccuracyBest
                 manager.distanceFilter = kCLDistanceFilterNone
                 if (s == kCLAuthorizationStatusAuthorizedAlways) manager.startMonitoringSignificantLocationChanges()
             }
             Tracking.OFF -> {
                 manager.stopUpdatingLocation()
                 manager.stopMonitoringSignificantLocationChanges()
+                manager.desiredAccuracy = kCLLocationAccuracyBest
                 manager.distanceFilter = kCLDistanceFilterNone
             }
         }
         this.mode = mode
     }
 
+    private val geocoder = CLGeocoder()
+
+    override suspend fun address(lat: Double, lon: Double): String? = withTimeoutOrNull(10_000) {
+        suspendCancellableCoroutine<String?> { cont ->
+            geocoder.reverseGeocodeLocation(CLLocation(latitude = lat, longitude = lon)) { marks, _ ->
+                val p = marks?.firstOrNull() as? CLPlacemark
+                val street = listOfNotNull(p?.thoroughfare, p?.subThoroughfare).joinToString(" ")
+                val text = listOfNotNull(street.ifEmpty { null }, p?.locality).joinToString(", ").ifEmpty { null }
+                if (cont.isActive) cont.resume(text)
+            }
+        }
+    }
+
     override suspend fun current(): LocationResult {
         // Laufende Ortung: frische Position ist schon da
-        if (mode == Tracking.DRIVING) {
+        if (mode == Tracking.DRIVING || mode == Tracking.STANDBY) {
             fix?.takeIf { nowMs() - it.timeMs < 30_000 }?.let { return LocationResult.Ok(it.lat, it.lon, it.accuracyM) }
         }
         if (manager.authorizationStatus == kCLAuthorizationStatusNotDetermined) {

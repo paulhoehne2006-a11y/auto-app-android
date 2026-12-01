@@ -84,6 +84,10 @@ fun StartScreen(
     onOpenSettings: () -> Unit,
     onOpenAdapter: () -> Unit,
     onOpenDyno: () -> Unit = {},
+    onOpenTrips: () -> Unit = {},
+    onOpenCosts: () -> Unit = {},
+    onOpenService: () -> Unit = {},
+    backgroundLocationOk: Boolean = true,
 ) {
     val c = colors()
     ScreenColumn {
@@ -112,6 +116,7 @@ fun StartScreen(
                 Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background((if (live) c.ok else c.muted).copy(alpha = dotAlpha)))
                 Text(
                     when {
+                        live && obd.ecuOnline && oilCold(obd, data) != null -> "  Zündung an · Öl noch kalt (${oilCold(obd, data)} °C) – schonend fahren"
                         live && obd.ecuOnline -> "  Live verbunden · Zündung an"
                         live -> "  Adapter verbunden"
                         data.vehicle != null -> "  Zuletzt gesehen ${ageText(data.vehicle.time)}"
@@ -186,7 +191,8 @@ fun StartScreen(
                 if (upd != null) Text("Stand ${upd.hhmm()}", color = c.muted, fontSize = 12.sp)
             }
             CardDivider()
-            val avg = Consumption.average(data.refuels) ?: data.learnedAvg
+            val avg = Consumption.shownAverage(data)
+            val fromDash = Consumption.dashAverage(data) != null
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 44.dp)
                     .clickable(role = Role.Button, onClick = onOpenVerbrauch),
@@ -198,6 +204,7 @@ fun StartScreen(
                         withStyle(SpanStyle(color = c.accent, fontWeight = FontWeight.Bold)) {
                             append(if (avg != null) "${avg.de(1)} l/100 km" else "–")
                         }
+                        if (fromDash) append("  laut Tacho")
                         if (avg == null) append("  (Reichweite mit ${Consumption.rangeAverage(data).de(1)} geschätzt)")
                     },
                     color = c.text, fontSize = 14.sp, modifier = Modifier.weight(1f),
@@ -217,7 +224,7 @@ fun StartScreen(
         }
         val volts = obd.batteryVolts.takeIf { connected } ?: saved?.batteryVolts
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatusChip(errText, errDot, Modifier.weight(1f), onClick = onOpenAdapter, pulse = connected && obd.ecuOnline)
+            StatusChip(errText, errDot, Modifier.weight(1f), onClick = onOpenService, pulse = connected && obd.ecuOnline)
             if (volts != null) {
                 StatusChip("Batterie ${volts.de(1)} V", if (volts >= 12.2) c.ok else c.warn, Modifier.weight(1f), onClick = onOpenAdapter, pulse = connected)
             } else {
@@ -251,6 +258,52 @@ fun StartScreen(
             }
         }
 
+        // Rußfilter (VW-Diesel): Reinigung läuft / Beladung
+        val v = data.vehicle
+        if (v != null && (v.dpfSootG != null || v.dpfKmSinceRegen != null)) {
+            AppCard {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Rußfilter", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (v.dpfRegenActive == true && live) "Reinigt sich gerade – bitte weiterfahren, nicht abstellen"
+                            else listOfNotNull(
+                                v.dpfSootG?.let { "Ruß ca. ${it.de(1)} g" },
+                                v.dpfKmSinceRegen?.let { "letzte Reinigung vor ${it.roundToInt().de()} km" },
+                            ).joinToString(" · "),
+                            color = if (v.dpfRegenActive == true && live) c.warn else c.muted, fontSize = 12.sp,
+                        )
+                    }
+                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(if (v.dpfRegenActive == true && live) c.warn else c.ok))
+                }
+            }
+        }
+
+        // Fahrtenbuch und Kosten
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val lastTrip = data.trips.firstOrNull()
+            AppCard(Modifier.weight(1f), onClick = onOpenTrips, spacing = 2.dp) {
+                Text("Fahrtenbuch", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        data.currentTrip != null -> "unterwegs seit ${data.currentTrip.start.hhmm()}"
+                        lastTrip != null -> "zuletzt ${lastTrip.km ?: "–"} km" + (lastTrip.litersPer100?.let { " · ${it.de(1)} l" } ?: "")
+                        else -> "automatisch ab der nächsten Fahrt"
+                    },
+                    color = c.muted, fontSize = 12.sp, lineHeight = 16.sp,
+                )
+            }
+            val thisYear = de.autoapp.obd.data.Costs.year(data, today().year)
+            AppCard(Modifier.weight(1f), onClick = onOpenCosts, spacing = 2.dp) {
+                Text("Kosten", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (thisYear.total > 0) "${thisYear.total.de(0)} € dieses Jahr" + (thisYear.perKm?.let { " · ${it.de(2)} €/km" } ?: "")
+                    else "Übersicht nach Monat und Jahr",
+                    color = c.muted, fontSize = 12.sp, lineHeight = 16.sp,
+                )
+            }
+        }
+
         // 5. Nächste Erinnerung
         val next = data.reminders.minByOrNull { it.due }
         if (next != null) {
@@ -267,6 +320,13 @@ fun StartScreen(
 
         // 6. Parkplatz
         ParkingCard(parking = data.parking, store = store)
+        if (!backgroundLocationOk && obd.remembered != null) {
+            Text(
+                "Damit der Parkplatz auch mit dem Handy in der Tasche gespeichert wird: iPhone-Einstellungen → Auto App → " +
+                    "Standort → „Immer“.",
+                color = c.warn, fontSize = 12.sp, lineHeight = 17.sp,
+            )
+        }
 
         // Warnung, bevor die 7-Tage-Signatur von Xcode abläuft (danach startet die App nicht mehr)
         SignatureWarning()
@@ -274,6 +334,12 @@ fun StartScreen(
         // 7. Hinweis auf Beispielwerte
         if (data.isSample) SampleHint()
     }
+}
+
+/** Öltemperatur unter 60 °C bei laufendem Motor (VW), sonst null. */
+private fun oilCold(obd: ObdUiState, data: AppData): Int? {
+    val oil = obd.live.firstOrNull { it.pid == de.autoapp.obd.VwExtras.OIL }?.value ?: data.vehicle?.oilC ?: return null
+    return oil.roundToInt().takeIf { it < 60 }
 }
 
 /** Begrüßung nach Tageszeit – nur auf der Startseite. */

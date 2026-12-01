@@ -77,13 +77,20 @@ object Consumption {
         }
     }
 
+    /** Durchschnitt laut Tacho (Kombi), wenn plausibel. */
+    fun dashAverage(data: AppData): Double? = data.vehicle?.dashAvgL100?.takeIf { it in 2.0..30.0 }
+
     /**
-     * Verbrauch für die Reichweite: aus den Tankbelegen, sonst vom Auto gelernt,
-     * sonst ein typischer Wert für die Kraftstoffart (Diesel 5,5, Benzin 7,0 l/100 km).
+     * Verbrauch für die Reichweite – so wie das Kombi rechnet: Durchschnitt laut Tacho, sonst aus den Tankbelegen,
+     * sonst vom Auto gelernt, sonst ein typischer Wert (Diesel 5,5, Benzin 7,0 l/100 km).
      */
     fun rangeAverage(data: AppData): Double =
-        average(data.refuels)?.takeIf { it > 0 } ?: data.learnedAvg
+        dashAverage(data) ?: average(data.refuels)?.takeIf { it > 0 } ?: data.learnedAvg
             ?: if (data.profile.fuelType.contains("Diesel", true)) 5.5 else 7.0
+
+    /** Bester bekannter Durchschnitt zum Anzeigen, null wenn nur geschätzt. */
+    fun shownAverage(data: AppData): Double? =
+        dashAverage(data) ?: average(data.refuels)?.takeIf { it > 0 } ?: data.learnedAvg
 
     /** Restreichweite aus Tankinhalt und Durchschnittsverbrauch. */
     fun rangeKm(data: AppData): Int? {
@@ -160,3 +167,7 @@ fun parseGermanNumber(text: String): Double? =
         // "1.234,5" -> 1234.5 ; "5.5" -> 5.5
         if (t.contains(',')) t.replace(".", "").replace(',', '.') else t
     }.toDoubleOrNull()
+
+/** 07:05 */
+fun kotlinx.datetime.LocalDateTime.hhmm(): String =
+    "${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}"

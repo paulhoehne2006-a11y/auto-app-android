@@ -57,6 +57,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.minutes
+import kotlin.math.roundToInt
+import de.autoapp.obd.data.Trip
+import de.autoapp.obd.ui.TripsScreen
+import de.autoapp.obd.ui.CostsScreen
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -100,7 +107,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
     ABE("ABE", AppIcons.Shield),
 }
 
-private enum class Overlay { SETTINGS, ADAPTER, DYNO }
+private enum class Overlay { SETTINGS, ADAPTER, DYNO, TRIPS, COSTS }
 
 @Composable
 fun App() {
@@ -137,13 +144,25 @@ private fun AppContent(store: AppStore) {
     val notifier = rememberNotifier()
     LaunchedEffect(data.notifyEnabled) { if (data.notifyEnabled) notifier.requestPermission() }
     LaunchedEffect(data.profile.brand) { obd.brandProfile = BrandProfile.of(data.profile.brand) }
+    LaunchedEffect(data.profile.tankCapacityL) { obd.tankCapacityL = data.profile.tankCapacityL }
     LaunchedEffect(obd, store) {
         obd.events.collect { ev ->
             withBackgroundTime("Fahrzeugdaten speichern") {
                 val before = store.data.value
+                val nowMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
+                fun send(n: Notices.Notice?) = n?.also { notifier.notify(it.id, it.title, it.body) }
                 when (ev) {
                     is ObdEvent.Snapshot -> store.updateVehicle(ev.status)
                     is ObdEvent.Parked -> store.updateVehicle(ev.status)
+                    is ObdEvent.TripStart -> store.updateVehicle(ev.status)
+                    is ObdEvent.Battery -> {
+                        send(Notices.battery(before, ev.volts, ev.engineRunning, nowMs))?.let { store.markBatteryNotice(nowMs) }
+                        return@withBackgroundTime
+                    }
+                    is ObdEvent.DpfRegen -> {
+                        send(Notices.dpfRegen(before, nowMs))?.let { store.markDpfNotice(nowMs) }
+                        return@withBackgroundTime
+                    }
                 }
                 // Nachtanken automatisch eintragen: Tankstand ist deutlich gestiegen
                 val after = store.data.value
@@ -154,17 +173,27 @@ private fun AppContent(store: AppStore) {
                     val price = r?.let { FuelPrices.nearest(after.tankerkoenigKey, it.lat, it.lon, after.profile.fuelType) }
                     val full = (after.fuelLiters ?: 0.0) >= after.profile.tankCapacityL * 0.95
                     store.addAutoRefuel(today(), km, added, price?.price ?: 0.0, full, price?.name ?: "")
-                    Notices.refuel(store.data.value, added, price?.price)?.let { notifier.notify(it.id, it.title, it.body) }
+                    send(Notices.refuel(store.data.value, added, price?.price))
                 }
-                // Einmal warnen, wenn die Reichweite knapp wird
-                Notices.planRefuel(store.data.value)?.let { notifier.notify(it.id, it.title, it.body); store.setRange100Notified(true) }
-                Notices.lowRange(store.data.value)?.let { notifier.notify(it.id, it.title, it.body); store.setLowRangeNotified(true) }
+                // Einmal bei 100 km Hinweis, einmal unter 60 km warnen
+                send(Notices.planRefuel(store.data.value))?.let { store.setRange100Notified(true) }
+                send(Notices.lowRange(store.data.value))?.let { store.setLowRangeNotified(true) }
                 when (ev) {
-                    is ObdEvent.Snapshot -> Unit
+                    is ObdEvent.TripStart -> {
+                        // Fahrtenbuch: Start mit Ort und Stand
+                        val d = store.data.value
+                        val ok = locationProvider.current() as? LocationResult.Ok
+                        val addr = ok?.let { locationProvider.address(it.lat, it.lon) } ?: ""
+                        store.startTrip(
+                            Trip(nowMs, ev.status.ecuTime ?: now(), startKm = d.odometerKm, startLat = ok?.lat, startLon = ok?.lon,
+                                startAddress = addr, startFuelL = d.fuelLiters)
+                        )
+                    }
                     is ObdEvent.Parked -> {
                         // Parkplatz immer mit dem Stand beim Abstellen merken – auch ohne GPS
                         val d = store.data.value
-                        val nowMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
+                        // Kilometerstand von der letzten Abfrage + seitdem gefahrene Strecke (aus dem Tempo)
+                        val endKm = d.odometerKm?.let { it + ev.trip.kmSinceOdometer.roundToInt() }
                         // Position aus der Fahrt (genau am Auto), sonst jetzt orten
                         val ok = locationProvider.lastFix?.takeIf { nowMs - it.timeMs < 20 * 60_000L }
                             ?.let { LocationResult.Ok(it.lat, it.lon, it.accuracyM) }
@@ -173,14 +202,20 @@ private fun AppContent(store: AppStore) {
                             Parking(
                                 ev.status.ecuTime ?: now(), ok?.lat, ok?.lon,
                                 note = if (ok != null) ev.note else "${ev.note} (ohne GPS)",
-                                odometerKm = d.odometerKm, fuelLiters = d.fuelLiters, rangeKm = Consumption.rangeKm(d),
+                                odometerKm = endKm, fuelLiters = d.fuelLiters, rangeKm = Consumption.rangeKm(d),
                             )
                         )
-                        Notices.parked(store.data.value, nowMs, ok != null)?.let {
-                            notifier.notify(it.id, it.title, it.body)
-                            store.markParkNotice(nowMs)
+                        send(Notices.parked(store.data.value, nowMs, ok != null))?.let { store.markParkNotice(nowMs) }
+                        if (ev.trip.dpfInterrupted) send(Notices.dpfInterrupted(store.data.value, nowMs))
+                        val addr = ok?.let { locationProvider.address(it.lat, it.lon) } ?: ""
+                        store.endTrip { t ->
+                            t.copy(
+                                end = ev.status.ecuTime ?: now(), endKm = endKm, endLat = ok?.lat, endLon = ok?.lon, endAddress = addr,
+                                endFuelL = d.fuelLiters, fuelUsedL = ev.trip.fuelUsedL, maxKmh = ev.trip.maxKmh,
+                            )
                         }
                     }
+                    else -> Unit
                 }
                 store.sync.syncNow()
             }
@@ -189,12 +224,23 @@ private fun AppContent(store: AppStore) {
     // Wer den Adapter dauerhaft nutzt, braucht den Standort auch mit dem Handy in der Tasche
     val autoConnect = obdState.remembered?.auto == true
     LaunchedEffect(autoConnect) { if (autoConnect) locationProvider.requestBackgroundAccess() }
-    // Während der Fahrt orten (genauer Parkplatz, App bleibt im Hintergrund wach); läuft auch ohne sichtbare App
+    // Orten: während der Fahrt genau; nach dem Abstellen 30 min grob (App bleibt wach und merkt einen Neustart),
+    // danach nur noch grobe Ortswechsel. Läuft auch ohne sichtbare App.
     LaunchedEffect(obd, autoConnect) {
-        obd.state.map { it.conn == ConnState.CONNECTED && it.ecuOnline }.distinctUntilChanged().collect { driving ->
-            locationProvider.setTracking(if (driving) Tracking.DRIVING else if (autoConnect) Tracking.WAITING else Tracking.OFF)
+        obd.state.map { (it.conn == ConnState.CONNECTED) to it.ecuOnline }.distinctUntilChanged().collectLatest { (conn, online) ->
+            val idle = if (autoConnect) Tracking.WAITING else Tracking.OFF
+            when {
+                conn && online -> locationProvider.setTracking(Tracking.DRIVING)
+                conn -> {
+                    locationProvider.setTracking(Tracking.STANDBY)
+                    delay(30.minutes)
+                    locationProvider.setTracking(idle)
+                }
+                else -> locationProvider.setTracking(idle)
+            }
         }
     }
+    val backgroundLocationOk = locationProvider.backgroundAllowed
 
     AppTheme(dark = data.darkMode) {
         val c = colors()
@@ -226,6 +272,8 @@ private fun AppContent(store: AppStore) {
                         )
                         Overlay.ADAPTER -> AdapterScreen(obd, obdState, onBack = { overlay = null })
                         Overlay.DYNO -> DynoScreen(data, store, obd, obdState, onBack = { overlay = null }, onOpenAdapter = { overlay = Overlay.ADAPTER })
+                        Overlay.TRIPS -> TripsScreen(data, store, onBack = { overlay = null })
+                        Overlay.COSTS -> CostsScreen(data, onBack = { overlay = null })
                         null -> when (screen.second) {
                             Tab.START -> StartScreen(
                                 data = data, store = store, obd = obdState,
@@ -233,6 +281,10 @@ private fun AppContent(store: AppStore) {
                                 onOpenSettings = { overlay = Overlay.SETTINGS },
                                 onOpenAdapter = { overlay = Overlay.ADAPTER },
                                 onOpenDyno = { overlay = Overlay.DYNO },
+                                onOpenTrips = { overlay = Overlay.TRIPS },
+                                onOpenCosts = { overlay = Overlay.COSTS },
+                                onOpenService = { tab = Tab.SERVICE },
+                                backgroundLocationOk = backgroundLocationOk,
                             )
                             Tab.VERBRAUCH -> VerbrauchScreen(data = data, store = store)
                             Tab.SERVICE -> ServiceScreen(

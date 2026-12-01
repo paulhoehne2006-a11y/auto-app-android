@@ -154,3 +154,26 @@ internal class DriveRecorder(directory: String?, private val log: (String) -> Un
         val ENGINE_EXTRA = listOf("1AC1", "1AC2", "2005", "2006", "F45E", "F42F", "F4A6")
     }
 }
+
+/**
+ * Verbindungsprotokoll in `verbindung.log` (ohne die einzelnen Befehle): Verbinden, Zündung an/aus, Abstellen,
+ * Hintergrund. So lässt sich später nachvollziehen, warum etwas nicht erkannt wurde. Höchstens ca. 200 KB.
+ */
+internal class EventLog(directory: String?) {
+    private val file = directory?.let { Path(it, "verbindung.log") }
+
+    fun add(line: String) {
+        val f = file ?: return
+        if (line.startsWith("→") || line.startsWith("←")) return
+        runCatching {
+            val size = if (SystemFileSystem.exists(f)) SystemFileSystem.metadataOrNull(f)?.size ?: 0 else 0
+            if (size > 200_000) {
+                val keep = SystemFileSystem.source(f).buffered().use { it.readString() }.takeLast(100_000)
+                SystemFileSystem.sink(f).buffered().use { it.writeString(keep.substringAfter('\n')) }
+            }
+            SystemFileSystem.sink(f, append = true).buffered().use {
+                it.writeString("${de.autoapp.obd.data.now().toString().take(19)} $line\n")
+            }
+        }
+    }
+}

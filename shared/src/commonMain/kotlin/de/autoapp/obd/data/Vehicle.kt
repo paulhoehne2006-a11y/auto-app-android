@@ -25,6 +25,15 @@ data class VehicleStatus(
     /** Letzter Zeitpunkt, an dem das Steuergerät geantwortet hat (Zündung an). */
     val ecuTime: LocalDateTime? = null,
     val adapter: String = "",
+    /** Durchschnittsverbrauch laut Kombiinstrument (l/100 km, VW). */
+    val dashAvgL100: Double? = null,
+    /** Motoröl (VW-Motorsteuergerät). */
+    val oilC: Double? = null,
+    /** Rußfilter (VW, Diesel): Rußmasse, km seit der letzten Reinigung, Temperatur vor dem Filter. */
+    val dpfSootG: Double? = null,
+    val dpfKmSinceRegen: Double? = null,
+    val dpfInletC: Double? = null,
+    val dpfRegenActive: Boolean? = null,
 ) {
     /** Neuere Werte übernehmen, fehlende aus dem älteren Stand behalten. */
     fun updatedWith(newer: VehicleStatus) = VehicleStatus(
@@ -38,5 +47,11 @@ data class VehicleStatus(
         vin = newer.vin ?: vin,
         ecuTime = listOfNotNull(ecuTime, newer.ecuTime).maxOrNull(),
         adapter = newer.adapter.ifEmpty { adapter },
+        dashAvgL100 = newer.dashAvgL100 ?: dashAvgL100,
+        oilC = newer.oilC ?: oilC,
+        dpfSootG = newer.dpfSootG ?: dpfSootG,
+        dpfKmSinceRegen = newer.dpfKmSinceRegen ?: dpfKmSinceRegen,
+        dpfInletC = newer.dpfInletC ?: dpfInletC,
+        dpfRegenActive = newer.dpfRegenActive ?: dpfRegenActive,
     )
 }
