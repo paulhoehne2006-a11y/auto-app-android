@@ -20,8 +20,12 @@ android {
             }
         }
     }
+    // Optional eine zweite App neben der normalen, z. B. zum Ausprobieren eines Designs:
+    // ./gradlew :androidApp:assembleDebug -PappSuffix=docflow  →  de.autoapp.obd.docflow, „Auto App (docflow)“
+    val appSuffix = (findProperty("appSuffix") as String?)?.trim()?.takeIf { it.isNotEmpty() }
     defaultConfig {
-        applicationId = "de.autoapp.obd"
+        applicationId = "de.autoapp.obd" + (appSuffix?.let { ".$it" } ?: "")
+        manifestPlaceholders["appLabel"] = if (appSuffix != null) "Auto App ($appSuffix)" else "Auto App"
         minSdk = 26
         targetSdk = 36
         versionCode = 5
