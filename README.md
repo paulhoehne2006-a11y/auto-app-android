@@ -296,6 +296,23 @@ Plattform-Code: `mobileMain/BleTransport.kt` (Bluetooth LE für iOS und Android)
 - **Leistungsmessung mit Checkliste:** Verbunden/Motor an, Gewicht, Rollen ab 20 km/h, Drehzahl unter 1.800 sind Pflicht; Motor warm
   und 3. Gang (aus Tempo ÷ Drehzahl geschätzt) sind Empfehlungen. Grüne Haken und „Bereit – jetzt Vollgas!“, sobald alles passt.
   Die Messung stoppt von selbst bei 4.000 1/min (wenn vorher beim Rollen unter 2.500), spätestens nach 3 min. Code: `DynoCheck.kt`.
+- **Tank aus dem Kombi ist in Litern** (22D4 = 20 bei 180 km Tacho-Reichweite und Ø 10,0 l/100 km), vorher als Prozent halbiert.
+  Alte Daten werden beim Start einmal korrigiert (Tank ×2, gelernter Verbrauch neu, erkannte Tankungen ×2).
+- **Reichweite wie im Tacho:** Liter ÷ Ø-Verbrauch aus dem Kombi (2234, 0,1 l/100 km), Anzeige „laut Tacho“.
+- **Parkplatz nach kurzem Halt:** Nach dem Abstellen läuft die Ortung 30 min grob weiter (App bleibt wach, Neustart an der
+  Tankstelle wird erkannt), danach nur grobe Ortswechsel. Kilometerstand jede Minute, dazwischen aus dem Tempo.
+- **Fahrtenbuch** (Startseite): jede Fahrt automatisch mit Adresse (Start/Ziel), km, Verbrauch, Höchsttempo; privat/dienstlich;
+  Export als CSV. Verbrauch aus Einspritzmenge × Drehzahl (Motor 1139, unbestätigt), sonst Tankstand-Differenz.
+- **Rußfilter** (VW-Diesel, Kennungen aus der Golf-7-GTD-Sammlung, unbestätigt): Ruß in g, km seit Reinigung; Reinigung läuft,
+  wenn das Abgas vor dem Filter über 550 °C ist → Mitteilung „nicht abstellen“, beim Abstellen während der Reinigung ein Hinweis.
+- **Öltemperatur** (Motor 11BE, in der Sammlung im Auto bestätigt): „Öl noch kalt – schonend fahren“ unter 60 °C.
+- **Batterie:** 3 min nach dem Abstellen Ruhespannung (unter 12,2 V schwach, unter 11,9 V fast leer), 3 min nach dem Start
+  Ladespannung (unter 13,0 V lädt nicht). Höchstens eine Mitteilung am Tag.
+- **Fehlercodes in Klartext** mit Dringlichkeit (`DtcText.kt`), unbekannte Codes nach Bereich eingeordnet.
+- **Kostenübersicht** (Startseite): Jahr, €/km, nach Art, letzte 12 Monate.
+- **Verbindungsprotokoll** `verbindung.log` im App-Ordner (Verbinden, Zündung an/aus, Abstellen, Hintergrund).
+- **Widget:** noch nicht möglich – Xcode hat kein Apple-Konto mehr (Xcode → Einstellungen → Accounts). Danach prüfen, ob
+  das kostenlose Konto App Groups erlaubt (nötig, damit das Widget die Daten der App lesen kann).
 - **Hinweis bei 100 km Reichweite** (Tankstopp planen, bei Diesel: nie leer fahren), zusätzlich zur Warnung unter 60 km.
 - **Kennungssuche für Reichweite und Verbrauch wie im Tacho** (`DriveRecorder.kt`): einmal eine große Suche im Kombi (auch in der
   erweiterten Diagnosesitzung 10 03, nur lesend) und im Motorsteuergerät, Treffer in `kennungen.txt`; danach jede Minute eine Zeile
