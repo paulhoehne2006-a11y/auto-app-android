@@ -45,20 +45,54 @@ object VwTests {
         VwTest("Service-Intervall (Kombi)", "714", "77E", "2203"),
     ).distinctBy { it.header + it.did }
 
+    /** Kilometerstand im Kombiinstrument (MQB, z. B. Golf 7): 3 Byte in km. Im Auto bestätigt. */
+    val odometer = VwTest("Kilometerstand (Kombi)", "714", "77E", "2203")
+
+    /** Hersteller-Kennungen (Anfang der Fahrgestellnummer) des VW-Konzerns: VW, Audi, Škoda, Seat/Cupra. */
+    private val vwGroupWmi = setOf("WVW", "WVG", "WV1", "WV2", "WAU", "WUA", "TMB", "VSS", "VWV", "1VW", "3VW", "9BW")
+
+    /** VW-Konzern laut Fahrgestellnummer; ohne Fahrgestellnummer wird es probiert (die Antwort wird geprüft). */
+    fun mayBeVwGroup(vin: String?): Boolean = vin == null || vin.length < 3 || vin.take(3).uppercase() in vwGroupWmi
+
+    /** Kilometerstand aus der Antwort auf [odometer], nur wenn plausibel. */
+    fun odometerKm(answer: String): Int? {
+        val data = payload(odometer, answer) ?: return null
+        if (data.size < 3) return null
+        val km = data.take(3).joinToString("").toInt(16)
+        return km.takeIf { it in 1..1_999_999 }
+    }
+
+    private fun hexOf(answer: String): String = answer.lines()
+        .map { it.replace(" ", "").uppercase() }
+        .map { it.substringAfter(':', it) } // Mehrzeilige Antworten („0: …“) zusammensetzen
+        .filter { l -> l.isNotEmpty() && l.all { it.isDigit() || it in 'A'..'F' } }
+        .joinToString("")
+
+    /**
+     * Datenbytes einer positiven Antwort („62 <DID> <Daten>“), ohne Füllbytes (AA/55):
+     * Steht vorn die Längenangabe des Rahmens (z. B. „06 62 22 03 …“), zählt nur so viel.
+     */
+    fun payload(test: VwTest, answer: String): List<String>? {
+        val hex = hexOf(answer)
+        val positive = "62" + test.did
+        val i = hex.indexOf(positive)
+        if (i < 0) return null
+        var data = hex.substring(i + positive.length).chunked(2).filter { it.length == 2 }
+        if (i == 2) {
+            val len = hex.substring(0, 2).toInt(16)
+            if (len in 1..7) data = data.take((len - positive.length / 2).coerceAtLeast(0))
+        }
+        return data
+    }
+
     /**
      * Wertet eine Antwort aus. Positiv: „62 <DID> <Daten>“. Negativ: „7F 22 <Code>“.
      * Liefert eine lesbare Zeile für die Konsole.
      */
     fun describe(test: VwTest, answer: String): String {
-        val hex = answer.lines()
-            .map { it.replace(" ", "").uppercase() }
-            .map { it.substringAfter(':', it) } // Mehrzeilige Antworten („0: …“) zusammensetzen
-            .filter { l -> l.isNotEmpty() && l.all { it.isDigit() || it in 'A'..'F' } }
-            .joinToString("")
-        val positive = "62" + test.did
-        val i = hex.indexOf(positive)
-        if (i >= 0) {
-            val data = hex.substring(i + positive.length).chunked(2).filter { it.length == 2 }
+        val hex = hexOf(answer)
+        val data = payload(test, answer)
+        if (data != null) {
             if (data.isEmpty()) return "${test.label}: Antwort ohne Daten"
             val raw = data.joinToString(" ")
             val number = data.take(4).joinToString("").toLong(16)

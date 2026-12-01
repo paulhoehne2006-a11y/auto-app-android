@@ -235,6 +235,7 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
                 live = emptyList(), ecuOnline = false)
         }
         lastGood.clear()
+        vwOdometerWorks = null
         val e = Elm327(t, scope).also { it.log = ::log }
         var connected = false
         try {
@@ -392,6 +393,22 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
         return result
     }
 
+    /** null = noch nicht probiert, false = dieses Auto liefert ihn dort nicht (nicht wieder fragen). */
+    private var vwOdometerWorks: Boolean? = null
+
+    private suspend fun readVwOdometer(e: Elm327): Double? {
+        val vin = _state.value.vin?.takeIf { it != VIN_UNAVAILABLE }
+        if (vwOdometerWorks == false || !VwTests.mayBeVwGroup(vin)) return null
+        val t = VwTests.odometer
+        val answer = runCatching {
+            e.sendAll(listOf("ATSH${t.header}", "ATCRA${t.filter}", "22${t.did}"), finally = VwTests.reset)[2]
+        }.getOrNull() ?: return null
+        val km = VwTests.odometerKm(answer)
+        if (km != null) vwOdometerWorks = true
+        else if (answer.contains("NO DATA", true) || answer.replace(" ", "").contains("7F22")) vwOdometerWorks = false
+        return km?.toDouble()
+    }
+
     private suspend fun readPid(e: Elm327, p: Pid): Double? {
         if (p.code !in supported) return null
         val resp = runCatching { e.send(p.command) }.getOrNull() ?: return null
@@ -405,6 +422,8 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
             for (p in listOf(ObdPids.FUEL_LEVEL, ObdPids.COOLANT, ObdPids.ODOMETER)) {
                 readPid(e, p)?.let { lastGood[p] = it; lastEcuTime = now() }
             }
+            // Kein Kilometerstand über den OBD-Standard (z. B. Golf 7): beim VW-Konzern im Kombiinstrument nachsehen
+            if (ObdPids.ODOMETER.code !in supported) readVwOdometer(e)?.let { lastGood[ObdPids.ODOMETER] = it }
             if (full) {
                 runCatching { readDtcsNow(e) }
                 if (_state.value.vin == null) runCatching { readVinNow(e) }

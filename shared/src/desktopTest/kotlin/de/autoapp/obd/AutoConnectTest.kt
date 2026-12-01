@@ -22,6 +22,8 @@ private class FakeCar : ObdTransport {
     @Volatile var ignition = true
     /** Steuergerät-Adresse (ATSH); ATD/ATZ setzen zurück. Mode 01 antwortet nur auf der Standardadresse. */
     @Volatile var header = "7DF"
+    /** false = wie der Golf 7: kein Kilometerstand über den OBD-Standard (PID A6), nur im Kombiinstrument. */
+    @Volatile var standardOdometer = true
     val gone = CompletableDeferred<Unit>()
     val commands = mutableListOf<String>()
     private val out = Channel<ByteArray>(Channel.UNLIMITED)
@@ -38,7 +40,7 @@ private class FakeCar : ObdTransport {
         if (cmd == "ATD" || cmd == "ATZ") header = "7DF"
         val reply = when {
             cmd == "ATAR" -> "?" // wie der Carly: kennt ATAR nicht
-            cmd.startsWith("22") -> if (header == "714" && cmd == "222203") "62 22 03 00 01 E2 40" else "7F 22 31"
+            cmd.startsWith("22") -> if (header == "714" && cmd == "222203") "06 62 22 03 03 B8 F8 AA" else "03 7F 22 31 AA AA AA AA"
             header != "7DF" -> "NO DATA"
             cmd == "ATZ" -> "ELM327 v1.5"
             cmd == "ATI" -> "ELM327 v1.5"
@@ -50,7 +52,7 @@ private class FakeCar : ObdTransport {
             cmd == "0140" -> "41 40 00 00 00 01"
             cmd == "0160" -> "41 60 00 00 00 01"
             cmd == "0180" -> "41 80 00 00 00 01"
-            cmd == "01A0" -> "41 A0 04 00 00 00" // A6 Kilometerstand
+            cmd == "01A0" -> if (standardOdometer) "41 A0 04 00 00 00" else "41 A0 00 00 00 00" // A6 Kilometerstand
             cmd == "0105" -> "41 05 7A" // 82 °C
             cmd == "010C" -> "41 0C 0B B8"
             cmd == "012F" -> "41 2F 80" // 50,2 %
@@ -64,10 +66,12 @@ private class FakeCar : ObdTransport {
 }
 
 class AutoConnectTest {
-    private fun withController(block: suspend (ObdController, FakeCar, MutableList<ObdEvent>) -> Unit) = runBlocking {
+    private fun withController(
+        car: FakeCar = FakeCar(),
+        block: suspend (ObdController, FakeCar, MutableList<ObdEvent>) -> Unit,
+    ) = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)) // wie der Hauptthread
         val obd = ObdController(scope)
-        val car = FakeCar()
         val events = mutableListOf<ObdEvent>()
         scope.launch { obd.events.collect { synchronized(events) { events += it } } }
         obd.connect(DiscoveredAdapter("AA:BB", "vLinker Test", AdapterKind.BLE, null) { car })
@@ -96,6 +100,16 @@ class AutoConnectTest {
         val before = synchronized(car.commands) { car.commands.size }
         waitFor("Live-Werte nach der Suche") { synchronized(car.commands) { car.commands.drop(before).any { it == "010C" } } }
         assertTrue(obd.state.value.live.any { it.pid == ObdPids.RPM && it.value == 750.0 }, "Drehzahl kommt nach der Suche")
+    }
+
+    @Test
+    fun golfOhneStandardKilometerstandLiestIhnAusDemKombi() = withController(FakeCar().apply { standardOdometer = false }) { obd, car, events ->
+        waitFor("Snapshot") { synchronized(events) { events.any { it is ObdEvent.Snapshot } } }
+        val s = synchronized(events) { events.filterIsInstance<ObdEvent.Snapshot>().first().status }
+        assertEquals(243_960, s.odometerKm, "03 B8 F8 = 243 960 km, Füllbyte AA nicht mitgezählt")
+        assertEquals("7DF", car.header, "Adresse danach zurückgesetzt")
+        val before = synchronized(car.commands) { car.commands.size }
+        waitFor("Live-Werte danach") { synchronized(car.commands) { car.commands.drop(before).any { it == "010C" } } }
     }
 
     @Test
