@@ -68,6 +68,8 @@ import androidx.compose.ui.unit.sp
 import de.autoapp.obd.data.AppStore
 import de.autoapp.obd.data.Consumption
 import de.autoapp.obd.data.Parking
+import de.autoapp.obd.data.today
+import de.autoapp.obd.data.FuelPrices
 import de.autoapp.obd.data.now
 import de.autoapp.obd.ui.AdapterScreen
 import de.autoapp.obd.ui.AppIcons
@@ -132,10 +134,24 @@ private fun AppContent(store: AppStore) {
     LaunchedEffect(obd, store) {
         obd.events.collect { ev ->
             withBackgroundTime("Fahrzeugdaten speichern") {
+                val before = store.data.value
                 when (ev) {
                     is ObdEvent.Snapshot -> store.updateVehicle(ev.status)
+                    is ObdEvent.Parked -> store.updateVehicle(ev.status)
+                }
+                // Nachtanken automatisch eintragen: Tankstand ist deutlich gestiegen
+                val after = store.data.value
+                val added = Consumption.detectRefuel(before.fuelLiters, after.fuelLiters.takeIf { after.fuelUpdated != before.fuelUpdated })
+                val km = after.odometerKm
+                if (added != null && km != null && !before.isSample) {
+                    val r = locationProvider.current() as? LocationResult.Ok
+                    val price = r?.let { FuelPrices.nearest(after.tankerkoenigKey, it.lat, it.lon, after.profile.fuelType) }
+                    val full = (after.fuelLiters ?: 0.0) >= after.profile.tankCapacityL * 0.95
+                    store.addAutoRefuel(today(), km, added, price?.price ?: 0.0, full, price?.name ?: "")
+                }
+                when (ev) {
+                    is ObdEvent.Snapshot -> Unit
                     is ObdEvent.Parked -> {
-                        store.updateVehicle(ev.status)
                         // Parkplatz immer mit dem Stand beim Abstellen merken – auch ohne GPS
                         val d = store.data.value
                         val r = locationProvider.current()

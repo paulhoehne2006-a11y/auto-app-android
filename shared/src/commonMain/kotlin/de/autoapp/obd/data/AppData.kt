@@ -32,6 +32,9 @@ data class Refuel(
     val fullTank: Boolean = true,
     /** Zeitpunkt der letzten Änderung (ms) – entscheidet beim Abgleich zwischen Geräten. */
     val updatedAt: Long = 0,
+    /** Vom Adapter erkannt (Tankstand gestiegen); Liter aus dem Füllstand, Preis von Tankerkönig oder nachgetragen. */
+    val auto: Boolean = false,
+    val station: String = "",
 ) {
     val total: Double get() = liters * pricePerLiter
 }
@@ -227,6 +230,17 @@ class AppStore(
                 fuelUpdated = if (fullTank) now() else d.fuelUpdated,
             )
         }
+
+    /** Vom Adapter erkanntes Nachtanken eintragen (Tankinhalt setzt danach der Adapter selbst). */
+    fun addAutoRefuel(date: LocalDate, odometerKm: Int, liters: Double, pricePerLiter: Double, fullTank: Boolean, station: String) =
+        _data.update { d ->
+            val r = Refuel(id(), date, odometerKm, liters, pricePerLiter, fullTank, updatedAt = stamp(), auto = true, station = station)
+            d.copy(refuels = (d.refuels + r).sortedBy { it.odometerKm })
+        }
+
+    fun setRefuelPrice(id: Long, pricePerLiter: Double) = _data.update { d ->
+        d.copy(refuels = d.refuels.map { if (it.id == id) it.copy(pricePerLiter = pricePerLiter, updatedAt = stamp()) else it })
+    }
 
     fun removeRefuel(id: Long) = _data.update { d -> d.copy(refuels = d.refuels.filterNot { it.id == id }).tomb(listOf("refuel:$id")) }
 

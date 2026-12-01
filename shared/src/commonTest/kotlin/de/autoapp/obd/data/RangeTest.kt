@@ -25,4 +25,23 @@ class RangeTest {
         assertEquals(6.0, d.learnedAvg!!, 0.01)
         assertEquals(833, Consumption.rangeKm(d.copy(fuelLiters = 50.0)))
     }
+
+    @Test fun nachtankenErkennen() {
+        assertEquals(37.5, Consumption.detectRefuel(10.0, 47.6)) // 20 % → 95 % bei 50 l
+        assertNull(Consumption.detectRefuel(10.0, 12.0), "Schwankung, kein Tanken")
+        assertNull(Consumption.detectRefuel(null, 40.0))
+    }
+
+    @Test fun tankstellePreisAusTankerkoenig() {
+        val body = """{"ok":true,"stations":[
+            {"name":"Weit weg","brand":"B","dist":0.9,"price":1.559,"isOpen":true},
+            {"name":"Aral Hauptstr.","brand":"ARAL","dist":0.05,"price":1.679,"isOpen":true},
+            {"name":"Ohne Preis","brand":"C","dist":0.01,"price":null,"isOpen":false}]}"""
+        val s = FuelPrices.parseNearest(body)!!
+        assertEquals("ARAL", s.name)
+        assertEquals(1.679, s.price)
+        assertNull(FuelPrices.parseNearest("""{"ok":true,"stations":[{"name":"X","dist":0.8,"price":1.5}]}"""), "keine Tankstelle direkt hier")
+        assertNull(FuelPrices.parseNearest("""{"ok":false,"message":"apikey nicht gültig"}"""))
+        assertEquals("diesel", FuelPrices.type("Diesel"))
+    }
 }

@@ -91,6 +91,17 @@ object Consumption {
         return (fuel / rangeAverage(data) * 100).toInt()
     }
 
+    /**
+     * Nachtanken erkennen: Tankinhalt ist um mindestens 5 l gestiegen (Messschwankungen liegen darunter).
+     * Liefert die getankten Liter (gerundet auf 0,5 l, so genau ist der Füllstand) oder null.
+     */
+    fun detectRefuel(oldLiters: Double?, newLiters: Double?): Double? {
+        if (oldLiters == null || newLiters == null) return null
+        val diff = newLiters - oldLiters
+        if (diff < 5.0) return null
+        return kotlin.math.round(diff * 2) / 2
+    }
+
     data class Learn(val avg: Double?, val trackKm: Int?, val trackL: Double?)
 
     /**

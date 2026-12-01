@@ -53,6 +53,7 @@ fun VerbrauchScreen(data: AppData, store: AppStore) {
     var periodIndex by remember { mutableStateOf(1) }
     var showAdd by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<Refuel?>(null) }
+    var priceTarget by remember { mutableStateOf<Refuel?>(null) }
 
     val n = when (periodIndex) {
         0 -> 3
@@ -150,10 +151,13 @@ fun VerbrauchScreen(data: AppData, store: AppStore) {
             } else {
                 list.forEachIndexed { i, r ->
                     if (i > 0) CardDivider()
+                    val noPrice = r.pricePerLiter <= 0
                     ListRow(
-                        title = "${r.liters.de(2)} l · ${r.pricePerLiter.de(3)} €/l",
-                        subtitle = "${r.date.de()} · ${r.odometerKm.de()} km" + if (!r.fullTank) " · Teilbetankung" else "",
-                        trailingText = "${r.total.de(2)} €",
+                        title = "${r.liters.de(if (r.auto) 1 else 2)} l · " + if (noPrice) "Preis antippen" else "${r.pricePerLiter.de(3)} €/l",
+                        subtitle = "${r.date.de()} · ${r.odometerKm.de()} km" + (if (!r.fullTank) " · Teilbetankung" else "") +
+                            (if (r.auto) " · automatisch" + (if (r.station.isNotBlank()) " · ${r.station}" else "") else ""),
+                        trailingText = if (noPrice) "–" else "${r.total.de(2)} €",
+                        onClick = { priceTarget = r },
                     ) {
                         Box(
                             Modifier.size(44.dp).clip(RoundedCornerShape(22.dp))
@@ -174,6 +178,18 @@ fun VerbrauchScreen(data: AppData, store: AppStore) {
         AddRefuelDialog(data, store, onDismiss = { showAdd = false })
     }
 
+    priceTarget?.let { r ->
+        var text by remember(r.id) { mutableStateOf(if (r.pricePerLiter > 0) r.pricePerLiter.de(3) else "") }
+        var err by remember(r.id) { mutableStateOf<String?>(null) }
+        FormDialog("Preis pro Liter", onDismiss = { priceTarget = null }, error = err, onConfirm = {
+            val p = parseGermanNumber(text)
+            if (p == null || p <= 0 || p > 5) { err = "Bitte den Literpreis eingeben, z. B. 1,659"; false }
+            else { store.setRefuelPrice(r.id, p); true }
+        }) {
+            Text("${r.liters.de(1)} l am ${r.date.de()}" + if (r.auto) " (vom Adapter erkannt)" else "", color = c.muted, fontSize = 13.sp)
+            AppTextField(text, { text = it }, "€ pro Liter", keyboardType = KeyboardType.Decimal)
+        }
+    }
     deleteTarget?.let { r ->
         FormDialog(
             title = "Tankung löschen?",
