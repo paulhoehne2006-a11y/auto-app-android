@@ -15,3 +15,4 @@ project.xcworkspace/
 .claude/
 # Supabase-Zugang (Konto & Sync)
 supabase.properties
+/AutoApp-android.apk
