@@ -113,7 +113,7 @@ fun manropeFamily(): FontFamily {
         Font(Res.font.manrope, FontWeight.Medium, variationSettings = w(500)),
         Font(Res.font.manrope, FontWeight.SemiBold, variationSettings = w(600)),
         Font(Res.font.manrope, FontWeight.Bold, variationSettings = w(700)),
-        Font(Res.font.manrope, FontWeight.ExtraBold, variationSettings = w(800)),
+        Font(Res.font.manrope, FontWeight.Bold, variationSettings = w(800)),
     )
 }
 

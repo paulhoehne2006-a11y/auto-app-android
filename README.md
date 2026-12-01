@@ -283,7 +283,6 @@ Plattform-Code: `mobileMain/BleTransport.kt` (Bluetooth LE für iOS und Android)
 ### Für später
 
 - **Mitteilungen:** seltene, einfache Meldung auf dem Handy, wenn neue Daten in der App sind (höchstens eine pro Fahrt bzw. Tag).
-- **Bild oben:** standardmäßig ein Logo im gezeichneten Stil von `golf_3.png`. Dazu ein hinterlegter KI-Prompt, mit dem man
-  ein eigenes Auto im selben Stil erzeugt und einsetzt; das Golf-Bild dient als Beispiel.
+- **Bild oben:** Auswahl Logo/Golf/Eigenes und KI-Prompt sind drin. Offen: ein gezeichnetes Logo im Stil von `golf_3.png`
+  (bisher das App-Logo).
 - **120 Hz:** Option in den Einstellungen für flüssigere Bewegungen auf ProMotion-Displays (iPhone Pro).
-- **Zurückwischen:** vom linken Rand nach rechts wischen schließt Einstellungen und Adapter, wie bei iOS gewohnt.

@@ -61,5 +61,7 @@ object AppIcons {
     val External = icon("external", "M14 4h6v6M20 4l-9 9", "M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5")
     val Refresh = icon("refresh", "M20 12a8 8 0 1 1-2.3-5.6", "M20 4v5h-5")
     val Calendar = icon("calendar", "M4 6h16v14H4z", "M4 10h16M8 3v4M16 3v4", "M8 14h2M14 14h2M8 17h2")
+    val Copy = icon("copy", "M8 8h12v12H8z", "M16 8V4H4v12h4")
+    val Sparkle = icon("sparkle", "M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z", "M19 14v6", "M16 17h6")
     val Download = icon("download", "M12 4v11M7 10l5 5 5-5M5 20h14")
 }

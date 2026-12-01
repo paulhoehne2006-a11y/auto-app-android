@@ -32,6 +32,8 @@ fun SettingsScreen(data: AppData, store: AppStore, onBack: () -> Unit, onOpenAda
             SegmentedControl(listOf("Dunkel", "Hell"), if (data.darkMode) 0 else 1, { store.setDarkMode(it == 0) })
         }
 
+        HeroImageSettings(data, store)
+
         AppCard(spacing = 6.dp) {
             Label("Auto")
             ListRow(

@@ -87,6 +87,10 @@ data class AppData(
     val reminders: List<Reminder> = emptyList(),
     val parking: Parking? = null,
     val darkMode: Boolean = true,
+    /** Bild oben auf der Startseite: "logo" (Standard), "golf" (Beispielbild) oder "own" (eigenes Bild). Nur auf diesem Gerät. */
+    val heroImage: String = "logo",
+    /** Eigenes Autobild für [heroImage] = "own". */
+    val heroPhoto: Attachment? = null,
     /** true, solange die Beispieldaten nicht entfernt wurden. */
     val isSample: Boolean = false,
     val tankerkoenigKey: String = "",
@@ -186,6 +190,15 @@ class AppStore(
     fun applySync(transform: (AppData) -> AppData) = _data.update(transform)
 
     fun setDarkMode(dark: Boolean) = _data.update { it.copy(darkMode = dark) }
+
+    fun setHeroImage(kind: String) = _data.update { it.copy(heroImage = kind) }
+
+    /** Eigenes Autobild ablegen (ersetzt das bisherige) und gleich anzeigen. */
+    fun setHeroPhoto(file: PickedFile) {
+        val saved = attachments.save(file)
+        _data.value.heroPhoto?.let { attachments.delete(it) }
+        _data.update { it.copy(heroImage = "own", heroPhoto = saved) }
+    }
 
     fun setOdometer(km: Int) = _data.update { it.copy(odometerKm = km, settingsUpdatedAt = stamp()) }
 
@@ -303,7 +316,7 @@ class AppStore(
     /** Entfernt alle Beispielwerte, behält Einstellungen sowie eigene Rechnungen und Anbauteile. */
     fun clearSampleData() = _data.update {
         AppData(
-            profile = it.profile, darkMode = it.darkMode, tankerkoenigKey = it.tankerkoenigKey, isSample = false,
+            profile = it.profile, darkMode = it.darkMode, heroImage = it.heroImage, heroPhoto = it.heroPhoto, tankerkoenigKey = it.tankerkoenigKey, isSample = false,
             invoices = it.invoices, parts = it.parts, deleted = it.deleted, settingsUpdatedAt = it.settingsUpdatedAt,
             vehicle = it.vehicle,
         )

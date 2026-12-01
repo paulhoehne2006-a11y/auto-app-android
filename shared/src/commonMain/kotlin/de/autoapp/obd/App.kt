@@ -73,6 +73,10 @@ import de.autoapp.obd.ui.AppIcons
 import de.autoapp.obd.ui.AbeScreen
 import de.autoapp.obd.ui.AppTheme
 import de.autoapp.obd.ui.LoadingScreen
+import de.autoapp.obd.ui.BackTarget
+import de.autoapp.obd.ui.LocalBackTarget
+import de.autoapp.obd.ui.swipeBack
+import androidx.compose.runtime.CompositionLocalProvider
 import de.autoapp.obd.ui.RechnungenScreen
 import de.autoapp.obd.ui.ServiceScreen
 import de.autoapp.obd.ui.SettingsScreen
@@ -145,6 +149,7 @@ private fun AppContent(store: AppStore) {
 
     AppTheme(dark = data.darkMode) {
         val c = colors()
+        val backTarget = remember { BackTarget() }
         var firstFrame by remember { mutableStateOf(false) }
         Column(Modifier.fillMaxSize().background(c.bg).drawWithContent {
             drawContent()
@@ -154,7 +159,9 @@ private fun AppContent(store: AppStore) {
                 Modifier.weight(1f).fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .imePadding()
+                    .swipeBack(backTarget)
             ) {
+              CompositionLocalProvider(LocalBackTarget provides backTarget) {
                 // Seitenwechsel: Reiter gleiten zur Seite, Einstellungen und Adapter schieben sich darüber
                 AnimatedContent(
                     targetState = overlay to tab,
@@ -195,6 +202,7 @@ private fun AppContent(store: AppStore) {
                         }
                     }
                 }
+              }
             }
             BottomNav(
                 selected = if (overlay == null) tab else null,

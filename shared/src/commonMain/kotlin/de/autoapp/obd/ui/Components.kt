@@ -83,13 +83,16 @@ fun ScreenHeader(
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val c = colors()
+    if (onBack != null) RegisterBack(onBack)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) {
             IconCircleButton(AppIcons.Back, "Zurück", onBack)
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, color = c.text, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp)
+            // Hauptseiten: großer Titel wie bei iOS; Unterseiten (mit Zurück) etwas kleiner
+            if (onBack == null) Text(title, color = c.text, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp)
+            else Text(title, color = c.text, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
             if (subtitle != null) Text(subtitle, color = c.muted, fontSize = 15.sp, lineHeight = 20.sp)
         }
         trailing()

@@ -105,7 +105,7 @@ fun VerbrauchScreen(data: AppData, store: AppStore) {
                     color = c.accent,
                     fontSize = 40.sp,
                     lineHeight = 46.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.5).sp,
                 )
                 Text(trend, color = c.subtle, fontSize = 12.sp, lineHeight = 18.sp)
