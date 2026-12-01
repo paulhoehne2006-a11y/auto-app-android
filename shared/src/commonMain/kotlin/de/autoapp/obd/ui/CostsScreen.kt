@@ -27,7 +27,7 @@ fun CostsScreen(data: AppData, onBack: () -> Unit) {
         val year = Costs.year(data, now.year)
         val last = Costs.year(data, now.year - 1)
         AppCard {
-            Label("Dieses Jahr (${now.year})")
+            CardTitle("Dieses Jahr (${now.year})")
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 Column { BigValue(year.total.de(0), "€", color = c.accent) }
                 year.perKm?.let { Column { Label("pro km"); BigValue(it.de(2), "€") } }
@@ -57,7 +57,7 @@ fun CostsScreen(data: AppData, onBack: () -> Unit) {
         val months = Costs.months(data, 12, now)
         val maxMonth = months.maxOfOrNull { it.total }?.takeIf { it > 0 } ?: 1.0
         AppCard {
-            Label("Letzte 12 Monate")
+            CardTitle("Letzte 12 Monate")
             months.forEach { m ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

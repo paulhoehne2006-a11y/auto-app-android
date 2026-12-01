@@ -64,4 +64,11 @@ object AppIcons {
     val Copy = icon("copy", "M8 8h12v12H8z", "M16 8V4H4v12h4")
     val Sparkle = icon("sparkle", "M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z", "M19 14v6", "M16 17h6")
     val Download = icon("download", "M12 4v11M7 10l5 5 5-5M5 20h14")
+
+    // Startseite
+    val Gauge = icon("gauge", "M4.5 17a8.5 8.5 0 1 1 15 0", "M12 13l4-4", circle(12f, 13.5f, 1.2f))
+    val Route = icon("route", circle(6f, 18f, 2.2f), circle(18f, 6f, 2.2f), "M8.2 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.8")
+    val Euro = icon("euro", "M17 6.5A7 7 0 1 0 17 17.5", "M4 10.5h9M4 13.5h9")
+    val Filter = icon("dpf", "M4 7h16v10H4z", "M8 7v10M12 7v10M16 7v10")
+    val Plug = icon("plug", "M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0z", "M12 17v4")
 }

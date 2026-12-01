@@ -39,6 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -99,7 +101,7 @@ fun DynoScreen(data: AppData, store: AppStore, obd: ObdController, state: ObdUiS
         ScreenHeader("Leistung messen", "PS und Drehmoment wie auf dem Prüfstand", onBack = onBack)
 
         AppCard {
-            Label("So geht's")
+            CardTitle("So geht's")
             Text(
                 "1. Handy in die Halterung – nur auf freier, gerader Strecke, wo es erlaubt ist.\n" +
                     "2. „Messung starten“ tippen, am besten noch im Stand.\n" +
@@ -112,7 +114,7 @@ fun DynoScreen(data: AppData, store: AppStore, obd: ObdController, state: ObdUiS
         AppCard {
             val req = items.filter { it.required }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Label("Checkliste", Modifier.weight(1f))
+                CardTitle("Checkliste", Modifier.weight(1f))
                 Text(
                     "${req.count { it.state == DynoCheck.State.OK }} von ${req.size} Pflichtpunkten",
                     color = if (allSet) c.ok else c.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
@@ -157,7 +159,7 @@ fun DynoScreen(data: AppData, store: AppStore, obd: ObdController, state: ObdUiS
                     )
                 }
                 else -> {
-                    Label("Adapter nicht bereit")
+                    CardTitle("Adapter nicht bereit")
                     Text("Mit dem Adapter verbinden und Motor starten.", color = c.muted, fontSize = 14.sp)
                     PillButton("Zum Adapter", onClick = onOpenAdapter, primary = false, modifier = Modifier.fillMaxWidth())
                 }
@@ -250,8 +252,8 @@ private fun ReadyBanner(visible: Boolean, text: String) {
     val c = colors()
     AnimatedVisibility(visible, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
         Row(
-            Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(c.ok.copy(alpha = 0.18f))
-                .border(1.dp, c.ok, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.ok.copy(alpha = 0.14f))
+                .border(0.75.dp, c.ok.copy(alpha = 0.6f), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -266,7 +268,10 @@ private fun ReadyBanner(visible: Boolean, text: String) {
 private fun RpmBar(fraction: Float, color: Color) {
     val c = colors()
     Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(c.track)) {
-        Box(Modifier.fillMaxWidth(fraction).height(10.dp).clip(RoundedCornerShape(5.dp)).background(color))
+        Box(
+            Modifier.fillMaxWidth(fraction).height(10.dp).clip(RoundedCornerShape(5.dp))
+                .background(if (color == c.accent) Brush.horizontalGradient(listOf(c.fillStart, c.accent2)) else SolidColor(color))
+        )
     }
 }
 

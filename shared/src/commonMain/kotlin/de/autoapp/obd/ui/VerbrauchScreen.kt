@@ -1,5 +1,12 @@
 package de.autoapp.obd.ui
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -97,7 +104,7 @@ fun VerbrauchScreen(data: AppData, store: AppStore) {
             Column {
                 Text(
                     buildAnnotatedString {
-                        append(avg?.de(1) ?: "–")
+                        append(animatedDouble(avg)?.de(1) ?: "–")
                         append(" ")
                         withStyle(SpanStyle(fontSize = 14.sp, color = c.muted, fontWeight = FontWeight.SemiBold)) {
                             append("l/100 km im Schnitt")
@@ -208,7 +215,7 @@ fun VerbrauchScreen(data: AppData, store: AppStore) {
     }
 }
 
-/** Balkendiagramm: ein Balken pro Monat, der letzte in Akzentfarbe. */
+/** Balkendiagramm: ein Balken pro Monat, wachsen gestaffelt hoch; der letzte leuchtet im Verlauf. */
 @Composable
 private fun BarChart(months: List<MonthStat>, showValues: Boolean) {
     val c = colors()
@@ -216,62 +223,103 @@ private fun BarChart(months: List<MonthStat>, showValues: Boolean) {
     val values = months.map { it.litersPer100 }
     val scaleMax = maxOf(6.5, values.filterNotNull().maxOrNull() ?: 0.0)
     Row(
-        Modifier.fillMaxWidth().height(160.dp),
+        Modifier.fillMaxWidth().height(170.dp),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(if (n < 12) 12.dp else 6.dp),
     ) {
         months.forEachIndexed { i, m ->
             val v = values[i]
-            val barHeight = if (v != null) (v / scaleMax * 118).coerceIn(4.0, 118.0).dp else 6.dp
+            val grow by revealProgress(delayMs = 120L + i * 55L, durationMs = 1100, key = n)
+            val barHeight = if (v != null) (v / scaleMax * 124).coerceIn(4.0, 124.0).dp else 6.dp
+            val last = i == n - 1
+            val shape = RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
             Column(
                 Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.Bottom),
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
             ) {
                 if (showValues) {
-                    Text(v?.de(1) ?: "–", color = c.subtle, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
+                    Text(
+                        v?.de(1) ?: "–", color = if (last) c.text else c.subtle, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1,
+                        fontWeight = if (last) FontWeight.ExtraBold else FontWeight.SemiBold,
+                        modifier = Modifier.graphicsLayer { alpha = grow; translationY = (1f - grow) * 10.dp.toPx() },
+                    )
                 }
                 Box(
                     Modifier.fillMaxWidth().height(barHeight)
-                        .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 2.dp, bottomEnd = 2.dp))
+                        .graphicsLayer {
+                            scaleY = grow
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                        }
+                        .then(if (last && v != null) Modifier.glow(shape, c.accent2, radius = 14.dp, alpha = { 0.55f * grow }, offsetY = 2.dp) else Modifier)
+                        .clip(shape)
                         .background(
                             when {
-                                v == null -> c.track
-                                i == n - 1 -> c.accent
-                                else -> c.barDim
+                                v == null -> SolidColor(c.track)
+                                last -> Brush.verticalGradient(listOf(c.accent2, c.fillStart))
+                                else -> Brush.verticalGradient(listOf(c.barDim, c.barDim.copy(alpha = 0.35f)))
                             },
                         ),
                 )
-                Text(m.label, color = c.muted, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
+                Text(m.label, color = if (last) c.accent else c.muted, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, fontWeight = if (last) FontWeight.Bold else FontWeight.Medium)
             }
         }
     }
 }
 
-/** Liniendiagramm der Monatskosten, skaliert zwischen Minimum und Maximum. */
+/** Liniendiagramm der Monatskosten: weiche Kurve mit Verlauf, zeichnet sich beim Öffnen von links nach rechts. */
 @Composable
 private fun CostLine(costs: List<Double>) {
     val c = colors()
-    val grid = c.track
-    val line = c.accent
-    Canvas(Modifier.fillMaxWidth().height(80.dp)) {
+    val grid = c.border
+    val draw by revealProgress(delayMs = 250, durationMs = 1500, key = costs.size)
+    val lineBrush = Brush.horizontalGradient(listOf(c.fillStart, c.accent2))
+    val area = c.accent
+    val head = c.accent2
+    Canvas(Modifier.fillMaxWidth().height(96.dp)) {
         val w = size.width
         val h = size.height
         val gridWidth = 1.dp.toPx()
-        drawLine(grid, Offset(0f, h * 78f / 80f), Offset(w, h * 78f / 80f), strokeWidth = gridWidth)
-        drawLine(grid, Offset(0f, h * 40f / 80f), Offset(w, h * 40f / 80f), strokeWidth = gridWidth)
+        listOf(0.2f, 0.5f, 0.8f).forEach { y ->
+            drawLine(grid, Offset(0f, h * y), Offset(w, h * y), strokeWidth = gridWidth, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 5.dp.toPx())))
+        }
         if (costs.size < 2) return@Canvas
         val lo = costs.min()
         val hi = costs.max()
         val span = if (hi - lo == 0.0) 1.0 else hi - lo
-        val pad = 4.dp.toPx()
-        val path = Path()
-        costs.forEachIndexed { i, cost ->
-            val x = pad + i * (w - 2 * pad) / (costs.size - 1)
-            val y = h * (70f - ((cost - lo) / span * 60.0).toFloat()) / 80f
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        val pad = 8.dp.toPx()
+        val pts = costs.mapIndexed { i, cost ->
+            Offset(pad + i * (w - 2 * pad) / (costs.size - 1), h * (0.85f - ((cost - lo) / span * 0.65).toFloat()))
         }
-        drawPath(path, line, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        // weiche Kurve durch alle Punkte
+        val path = Path().apply {
+            moveTo(pts[0].x, pts[0].y)
+            for (i in 1 until pts.size) {
+                val p0 = pts[i - 1]
+                val p1 = pts[i]
+                val mx = (p0.x + p1.x) / 2
+                cubicTo(mx, p0.y, mx, p1.y, p1.x, p1.y)
+            }
+        }
+        val fill = Path().apply {
+            addPath(path)
+            lineTo(pts.last().x, h)
+            lineTo(pts.first().x, h)
+            close()
+        }
+        val visible = pad + (w - 2 * pad) * draw
+        clipRect(right = visible + 2.dp.toPx()) {
+            drawPath(fill, Brush.verticalGradient(listOf(area.copy(alpha = 0.32f), area.copy(alpha = 0f))))
+            drawPath(path, lineBrush, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        // Punkte erscheinen, sobald die Linie sie erreicht; der letzte leuchtet
+        pts.forEachIndexed { i, p ->
+            if (p.x > visible) return@forEachIndexed
+            val last = i == pts.lastIndex
+            if (last) drawCircle(Brush.radialGradient(listOf(head.copy(alpha = 0.6f), Color.Transparent), p, 14.dp.toPx()), 14.dp.toPx(), p)
+            drawCircle(c.card, (if (last) 5.5f else 3.5f).dp.toPx(), p)
+            drawCircle(if (last) head else c.accent, (if (last) 3.5f else 2f).dp.toPx(), p)
+        }
     }
 }
 

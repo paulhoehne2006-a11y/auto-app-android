@@ -1,6 +1,15 @@
 package de.autoapp.obd.ui
 
 import kotlin.math.roundToInt
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.TextStyle
 import kotlinx.datetime.toLocalDateTime
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -91,153 +100,78 @@ fun StartScreen(
 ) {
     val c = colors()
     ScreenColumn {
-        // 1.+2. Bühne der Startseite: Begrüßung, Name, Live-Status und das Auto auf einer leuchtenden Fläche.
-        // So hebt sich „Zuhause“ klar von den anderen Seiten ab (die haben nur eine schlichte Kopfzeile).
+        // 1.+2. Bühne: Begrüßung, Name, Live-Status und das Auto auf einem Drehteller mit umlaufendem Licht.
         val live = obd.conn == ConnState.CONNECTED
-        val stageShape = RoundedCornerShape(28.dp)
-        Column(
-            Modifier.fillMaxWidth()
-                .clip(stageShape)
-                .background(Brush.verticalGradient(listOf(c.accent.copy(alpha = 0.26f), c.accent.copy(alpha = 0.08f), c.card)))
-                .border(1.dp, c.accent.copy(alpha = 0.35f), stageShape)
-                .padding(start = 20.dp, end = 16.dp, top = 18.dp, bottom = 8.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(greeting().uppercase(), color = c.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                    Text(data.profile.name, color = c.text, fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
-                    Text(data.profile.model + if (data.isSample) " · Beispielwerte" else "", color = c.muted, fontSize = 15.sp, lineHeight = 20.sp)
-                }
-                IconCircleButton(AppIcons.Settings, "Einstellungen", onOpenSettings)
-            }
-            // Live-Status direkt sichtbar: verbunden (grün, pulsiert) oder letzter Stand
-            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                val dotAlpha by breathing(if (live) 0.35f else 1f, 1f, if (live) 900 else 3200)
-                Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background((if (live) c.ok else c.muted).copy(alpha = dotAlpha)))
-                Text(
-                    when {
-                        live && obd.ecuOnline && oilCold(obd, data) != null -> "  Zündung an · Öl noch kalt (${oilCold(obd, data)} °C) – schonend fahren"
-                        live && obd.ecuOnline -> "  Live verbunden · Zündung an"
-                        live -> "  Adapter verbunden"
-                        data.vehicle != null -> "  Zuletzt gesehen ${ageText(data.vehicle.time)}"
-                        else -> "  Noch nicht verbunden"
-                    },
-                    color = if (live) c.text else c.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                )
-            }
+        HeroStage(data, store, obd, live, onOpenSettings)
 
-            // Das Auto frei auf der Bühne, darunter ein Leuchten
-            Box(
-                Modifier.fillMaxWidth().height(220.dp),
-                contentAlignment = Alignment.BottomCenter,
-            ) {
-                // Leuchten unter dem Auto: ruhig, atmet stärker, solange der Adapter verbunden ist
-                val glow by breathing(if (live) 0.28f else 0.14f, if (live) 0.65f else 0.24f, if (live) 1600 else 3200)
-                val glowColor = c.glow
-                Box(Modifier.matchParentSize().drawBehind {
-                    val w = size.width
-                    val h = size.height
-                    drawOval(
-                        Brush.radialGradient(listOf(glowColor.copy(alpha = glow), Color.Transparent), center = Offset(w / 2, h * 0.86f), radius = w * 0.46f),
-                        topLeft = Offset(w * 0.04f, h * 0.62f), size = Size(w * 0.92f, h * 0.44f),
-                    )
-                })
-                // Das Auto fährt beim Öffnen herein
-                val drive = remember { Animatable(0f) }
-                LaunchedEffect(Unit) { drive.animateTo(1f, tween(1200, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))) }
-                HeroPicture(
-                    data, store,
-                    Modifier.fillMaxSize()
-                        .graphicsLayer {
-                            translationX = (1f - drive.value) * -size.width * 0.75f
-                            alpha = (drive.value * 1.8f).coerceAtMost(1f)
-                        }
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                )
-            }
-        }
-
-        // 3. Kilometerstand und Reichweite
+        // 3. Cockpit: Tank-Rundinstrument mit Reichweite, Kilometerstand, Verbrauch
         val range = Consumption.rangeKm(data)
-        AppCard {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(
-                    Modifier.weight(1f).heightIn(min = 44.dp)
-                        .then(if (data.odometerKm == null) Modifier.clickable(role = Role.Button, onClick = onOpenSettings) else Modifier),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Label("Kilometerstand")
-                    BigValue(animatedCount(data.odometerKm)?.de() ?: "–", "km")
-                }
-                Column(
-                    Modifier.weight(1f).heightIn(min = 44.dp)
-                        .then(if (range == null) Modifier.clickable(role = Role.Button, onClick = onOpenSettings) else Modifier),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Label("Restreichweite ca.")
-                    BigValue(animatedCount(range)?.de() ?: "–", "km", color = c.accent)
-                }
-            }
-            val fuel = data.fuelLiters
-            val tank = data.profile.tankCapacityL
-            ProgressBar(if (fuel != null && tank > 0) (fuel / tank).toFloat() else 0f)
+        val fuel = data.fuelLiters
+        val tank = data.profile.tankCapacityL
+        val fraction = if (fuel != null && tank > 0) (fuel / tank).toFloat() else 0f
+        AppCard(spacing = 14.dp) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (fuel != null) "${data.profile.fuelType} · ca. ${fuel.de(0)} von ${tank.de(0)} l"
-                    else "${data.profile.fuelType} · Tankinhalt unbekannt",
-                    color = c.muted, fontSize = 12.sp, modifier = Modifier.weight(1f),
+                TankRing(
+                    fraction = fraction,
+                    range = animatedCount(range),
+                    low = fuel != null && fraction < 0.15f,
+                    modifier = Modifier.size(138.dp)
+                        .then(if (range == null) Modifier.clickable(role = Role.Button, onClick = onOpenSettings) else Modifier),
                 )
-                val upd = data.fuelUpdated
-                if (upd != null) Text("Stand ${upd.hhmm()}", color = c.muted, fontSize = 12.sp)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                            .then(if (data.odometerKm == null) Modifier.clickable(role = Role.Button, onClick = onOpenSettings) else Modifier),
+                        verticalArrangement = Arrangement.spacedBy(1.dp),
+                    ) {
+                        Label("Kilometerstand")
+                        BigValue(animatedCount(data.odometerKm)?.de() ?: "–", "km", size = 27)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Label("Tank · ${data.profile.fuelType}")
+                        Text(
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(color = c.text, fontWeight = FontWeight.ExtraBold)) { append(if (fuel != null) "ca. ${fuel.de(0)}" else "unbekannt") }
+                                if (fuel != null) withStyle(SpanStyle(color = c.muted, fontWeight = FontWeight.SemiBold)) { append(" / ${tank.de(0)} l") }
+                            },
+                            fontSize = 17.sp, lineHeight = 22.sp,
+                        )
+                    }
+                    val upd = data.fuelUpdated
+                    if (upd != null) Text("Stand ${upd.hhmm()} Uhr", color = c.muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                }
             }
             CardDivider()
             val avg = Consumption.shownAverage(data)
             val fromDash = Consumption.dashAverage(data) != null
+            val press = rememberPress(0.97f)
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 44.dp)
-                    .clickable(role = Role.Button, onClick = onOpenVerbrauch),
+                Modifier.fillMaxWidth().heightIn(min = 44.dp).then(press.scaleModifier)
+                    .then(press.clickModifier(onClick = onOpenVerbrauch)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = buildAnnotatedString {
-                        append("Ø Verbrauch ")
-                        withStyle(SpanStyle(color = c.accent, fontWeight = FontWeight.Bold)) {
-                            append(if (avg != null) "${avg.de(1)} l/100 km" else "–")
-                        }
-                        if (fromDash) append("  laut Tacho")
-                        if (avg == null) append("  (Reichweite mit ${Consumption.rangeAverage(data).de(1)} geschätzt)")
-                    },
-                    color = c.text, fontSize = 14.sp, modifier = Modifier.weight(1f),
-                )
-                Text("Details ›", color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-
-        // Parkplatz – gleich unter Tank und Reichweite
-        ParkingCard(parking = data.parking, store = store)
-        if (!backgroundLocationOk && obd.remembered != null) {
-            Text(
-                "Damit der Parkplatz auch mit dem Handy in der Tasche gespeichert wird: iPhone-Einstellungen → Auto App → " +
-                    "Standort → „Immer“.",
-                color = c.warn, fontSize = 12.sp, lineHeight = 17.sp,
-            )
-        }
-
-
-        // Erste Schritte: noch nie ein Adapter verbunden
-        if (obd.remembered == null && data.vehicle == null && !live) {
-            AppCard(onClick = onOpenAdapter) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("OBD2-Adapter verbinden", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            "Adapter in die Buchse unter dem Lenkrad stecken, Zündung an, hier antippen. " +
-                                "Danach liest die App Tank, Kilometer und Fehler von selbst.",
-                            color = c.muted, fontSize = 12.sp, lineHeight = 16.sp,
-                        )
+                IconBadge(AppIcons.Chart, size = 36.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = buildAnnotatedString {
+                            append("Ø Verbrauch ")
+                            withStyle(SpanStyle(color = c.accent, fontWeight = FontWeight.ExtraBold)) {
+                                append(if (avg != null) "${avg.de(1)} l/100 km" else "–")
+                            }
+                        },
+                        color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                    val hint = when {
+                        fromDash -> "laut Tacho"
+                        avg == null -> "Reichweite mit ${Consumption.rangeAverage(data).de(1)} geschätzt"
+                        else -> null
                     }
-                    Text("›", color = c.accent, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                    if (hint != null) Text(hint, color = c.muted, fontSize = 11.sp)
                 }
+                Text("Details", color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Icon(AppIcons.ChevronRight, null, tint = c.accent, modifier = Modifier.size(16.dp))
             }
         }
 
@@ -267,88 +201,366 @@ fun StartScreen(
             },
         ).joinToString(" · ")
         if (obd.conn == ConnState.CONNECTING) LoadingRow(adapterLine, c.muted)
-        else if (adapterLine.isNotEmpty()) Text(adapterLine, color = c.muted, fontSize = 12.sp)
+        else if (adapterLine.isNotEmpty()) Text(adapterLine, color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp))
+
+        // Erste Schritte: noch nie ein Adapter verbunden
+        if (obd.remembered == null && data.vehicle == null && !live) {
+            ActionCard(
+                icon = AppIcons.Bluetooth,
+                title = "OBD2-Adapter verbinden",
+                subtitle = "Adapter in die Buchse unter dem Lenkrad stecken, Zündung an, hier antippen. " +
+                    "Danach liest die App Tank, Kilometer und Fehler von selbst.",
+                onClick = onOpenAdapter,
+                highlight = true,
+            )
+        }
 
         // Rußfilter (VW-Diesel): Reinigung läuft / Beladung
         val v = data.vehicle
         if (v != null && (v.dpfSootG != null || v.dpfKmSinceRegen != null)) {
+            val regen = v.dpfRegenActive == true && live
             AppCard {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconBadge(AppIcons.Filter, tint = if (regen) c.warn else c.accent)
+                    Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Rußfilter", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("Rußfilter", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                         Text(
-                            if (v.dpfRegenActive == true && live) "Reinigt sich gerade – bitte weiterfahren, nicht abstellen"
+                            if (regen) "Reinigt sich gerade – bitte weiterfahren, nicht abstellen"
                             else listOfNotNull(
                                 v.dpfSootG?.let { "Ruß ca. ${it.de(1)} g" },
                                 v.dpfKmSinceRegen?.let { "letzte Reinigung vor ${it.roundToInt().de()} km" },
                             ).joinToString(" · "),
-                            color = if (v.dpfRegenActive == true && live) c.warn else c.muted, fontSize = 12.sp,
+                            color = if (regen) c.warn else c.muted, fontSize = 12.sp, lineHeight = 16.sp,
                         )
                     }
-                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(if (v.dpfRegenActive == true && live) c.warn else c.ok))
+                    PulseDot(if (regen) c.warn else c.ok, pulse = regen, size = 10.dp)
                 }
             }
+        }
+
+        // Parkplatz
+        SectionTitle("Parkplatz")
+        ParkingCard(parking = data.parking, store = store)
+        if (!backgroundLocationOk && obd.remembered != null) {
+            Text(
+                "Damit der Parkplatz auch mit dem Handy in der Tasche gespeichert wird: iPhone-Einstellungen → Auto App → " +
+                    "Standort → „Immer“.",
+                color = c.warn, fontSize = 12.sp, lineHeight = 17.sp,
+            )
         }
 
         // 5. Nächste Erinnerung
         val next = data.reminders.minByOrNull { it.due }
         if (next != null) {
             val days = today().daysUntil(next.due)
-            AppCard {
-                ListRow(
-                    title = "Nächste Erinnerung: ${next.title}",
-                    subtitle = next.due.de(),
-                    trailingText = if (days <= 0) "fällig" else if (days == 1) "in 1 Tag" else "in $days Tagen",
-                    trailingColor = if (days <= 0) c.warn else c.accent,
-                )
+            AppCard(onClick = onOpenService) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconBadge(AppIcons.Bell, tint = if (days <= 0) c.warn else c.accent)
+                    Spacer(Modifier.width(14.dp))
+                    ListRow(
+                        title = "Nächste Erinnerung: ${next.title}",
+                        subtitle = next.due.de(),
+                        modifier = Modifier.weight(1f),
+                        trailingText = if (days <= 0) "fällig" else if (days == 1) "in 1 Tag" else "in $days Tagen",
+                        trailingColor = if (days <= 0) c.warn else c.accent,
+                    )
+                }
             }
         }
 
-        // Fahrtenbuch und Kosten
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Fahrtenbuch, Kosten, Leistung
+        SectionTitle("Mehr")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val lastTrip = data.trips.firstOrNull()
-            AppCard(Modifier.weight(1f), onClick = onOpenTrips, spacing = 2.dp) {
-                Text("Fahrtenbuch", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    when {
-                        data.currentTrip != null -> "unterwegs seit ${data.currentTrip.start.hhmm()}"
-                        lastTrip != null -> "zuletzt ${lastTrip.km ?: "–"} km" + (lastTrip.litersPer100?.let { " · ${it.de(1)} l" } ?: "")
-                        else -> "automatisch ab der nächsten Fahrt"
-                    },
-                    color = c.muted, fontSize = 12.sp, lineHeight = 16.sp,
-                )
-            }
+            TileCard(
+                icon = AppIcons.Route,
+                title = "Fahrtenbuch",
+                subtitle = when {
+                    data.currentTrip != null -> "unterwegs seit ${data.currentTrip.start.hhmm()}"
+                    lastTrip != null -> "zuletzt ${lastTrip.km ?: "–"} km" + (lastTrip.litersPer100?.let { " · ${it.de(1)} l" } ?: "")
+                    else -> "automatisch ab der nächsten Fahrt"
+                },
+                onClick = onOpenTrips,
+                modifier = Modifier.weight(1f),
+                tint = c.live,
+            )
             val thisYear = de.autoapp.obd.data.Costs.year(data, today().year)
-            AppCard(Modifier.weight(1f), onClick = onOpenCosts, spacing = 2.dp) {
-                Text("Kosten", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    if (thisYear.total > 0) "${thisYear.total.de(0)} € dieses Jahr" + (thisYear.perKm?.let { " · ${it.de(2)} €/km" } ?: "")
-                    else "Übersicht nach Monat und Jahr",
-                    color = c.muted, fontSize = 12.sp, lineHeight = 16.sp,
-                )
-            }
+            TileCard(
+                icon = AppIcons.Euro,
+                title = "Kosten",
+                subtitle = if (thisYear.total > 0) "${thisYear.total.de(0)} € dieses Jahr" + (thisYear.perKm?.let { " · ${it.de(2)} €/km" } ?: "")
+                else "Übersicht nach Monat und Jahr",
+                onClick = onOpenCosts,
+                modifier = Modifier.weight(1f),
+                tint = c.accent2,
+            )
         }
 
         // Leistungsmessung (Prüfstand)
         val lastRun = data.dynoRuns.firstOrNull()
-        AppCard(onClick = onOpenDyno) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Leistung messen", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        lastRun?.let { "Zuletzt ${it.peakPs.roundToInt()} PS · ${it.peakNm.roundToInt()} Nm" } ?: "PS und Drehmoment wie auf dem Prüfstand",
-                        color = c.muted, fontSize = 12.sp,
-                    )
-                }
-                Text("›", color = c.accent, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
+        ActionCard(
+            icon = AppIcons.Gauge,
+            title = "Leistung messen",
+            subtitle = lastRun?.let { "Zuletzt ${it.peakPs.roundToInt()} PS · ${it.peakNm.roundToInt()} Nm" } ?: "PS und Drehmoment wie auf dem Prüfstand",
+            onClick = onOpenDyno,
+        )
 
         // Warnung, bevor die 7-Tage-Signatur von Xcode abläuft (danach startet die App nicht mehr)
         SignatureWarning()
 
         // 7. Hinweis auf Beispielwerte
         if (data.isSample) SampleHint()
+    }
+}
+
+/** Kopf der Startseite: Begrüßung, Name, Live-Status und das Auto auf dem Drehteller. Gleitet beim Scrollen langsamer weg. */
+@Composable
+private fun HeroStage(data: AppData, store: AppStore, obd: ObdUiState, live: Boolean, onOpenSettings: () -> Unit) {
+    val c = colors()
+    val scroll = LocalScreenScroll.current
+    val intro = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { intro.animateTo(1f, tween(900, easing = Motion.ExpoOut)) }
+    Column(
+        Modifier.fillMaxWidth().graphicsLayer {
+            // Parallaxe: die Bühne bleibt zurück und verblasst, während die Karten darüber gleiten
+            val y = scroll?.value?.toFloat() ?: 0f
+            translationY = y * 0.4f
+            alpha = (1f - y / 1100f).coerceIn(0f, 1f) * intro.value
+        },
+    ) {
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.Top) {
+            Column(
+                Modifier.weight(1f).graphicsLayer { translationY = (1f - intro.value) * 24.dp.toPx() },
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    greeting().uppercase(),
+                    style = TextStyle(brush = c.accentBrush, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.2.sp),
+                )
+                Text(
+                    data.profile.name,
+                    style = TextStyle(brush = c.heroTextBrush, fontSize = 40.sp, lineHeight = 46.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.4).sp),
+                    maxLines = 1,
+                )
+                Text(data.profile.model + if (data.isSample) " · Beispielwerte" else "", color = c.muted, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+            }
+            IconCircleButton(AppIcons.Settings, "Einstellungen", onOpenSettings)
+        }
+        // Live-Status direkt sichtbar: verbunden (cyan, pulsiert) oder letzter Stand
+        Row(
+            Modifier.padding(top = 14.dp).height(34.dp).glass(PillShape).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PulseDot(if (live) c.live else c.muted, pulse = live, size = 8.dp)
+            Spacer(Modifier.width(9.dp))
+            Text(
+                when {
+                    live && obd.ecuOnline && oilCold(obd, data) != null -> "Zündung an · Öl noch kalt (${oilCold(obd, data)} °C) – schonend fahren"
+                    live && obd.ecuOnline -> "Live verbunden · Zündung an"
+                    live -> "Adapter verbunden"
+                    data.vehicle != null -> "Zuletzt gesehen ${ageText(data.vehicle.time)}"
+                    else -> "Noch nicht verbunden"
+                },
+                color = if (live) c.text else c.subtle, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            )
+        }
+        CarStage(data, store, live)
+    }
+}
+
+/**
+ * Das Auto auf einem Drehteller: Leuchten dahinter (atmet), eine Bodenplatte mit zwei Ringen und ein Licht,
+ * das um den Teller läuft – schneller, solange der Adapter live ist. Das Auto fährt beim Öffnen herein,
+ * federt kurz ein, und alle paar Sekunden läuft ein Lichtstreif über den Lack.
+ */
+@Composable
+private fun CarStage(data: AppData, store: AppStore, live: Boolean) {
+    val c = colors()
+    val glowAlpha by breathing(if (live) 0.55f else 0.34f, if (live) 0.95f else 0.52f, if (live) 1700 else 3800)
+    val spin by looping(if (live) 2600 else 6500)
+    val drive = remember { Animatable(0f) }
+    val settle = remember { Animatable(1f) }
+    LaunchedEffect(Unit) {
+        drive.animateTo(1f, tween(1250, easing = Motion.ExpoOut))
+    }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(620)
+        settle.snapTo(0.955f)
+        settle.animateTo(1f, spring(dampingRatio = 0.32f, stiffness = 260f))
+    }
+    Box(Modifier.fillMaxWidth().height(250.dp)) {
+        // eigene Ebene: das umlaufende Licht zeichnet nur sich selbst neu
+        Canvas(Modifier.matchParentSize().graphicsLayer()) {
+            val w = size.width
+            val h = size.height
+            val cx = w / 2
+            val cy = h * 0.83f
+            val rx = w * 0.43f
+            val ry = rx * 0.2f
+            // großes Leuchten hinter dem Auto
+            drawOval(
+                Brush.radialGradient(
+                    listOf(c.glow.copy(alpha = glowAlpha * 0.75f), c.aurora2.copy(alpha = glowAlpha * 0.22f), Color.Transparent),
+                    center = Offset(cx, cy - h * 0.12f), radius = w * 0.52f,
+                ),
+                topLeft = Offset(cx - w * 0.6f, cy - h * 0.62f), size = Size(w * 1.2f, h * 0.9f),
+            )
+            // Bodenplatte
+            drawOval(
+                Brush.radialGradient(listOf(c.accent.copy(alpha = 0.22f), c.accent.copy(alpha = 0.04f), Color.Transparent), Offset(cx, cy), rx),
+                topLeft = Offset(cx - rx, cy - ry), size = Size(rx * 2, ry * 2),
+            )
+            drawOval(c.accent.copy(alpha = 0.28f), Offset(cx - rx, cy - ry), Size(rx * 2, ry * 2), style = Stroke(1.2.dp.toPx()))
+            val rx2 = rx * 0.72f
+            val ry2 = ry * 0.72f
+            drawOval(c.accent2.copy(alpha = 0.16f), Offset(cx - rx2, cy - ry2), Size(rx2 * 2, ry2 * 2), style = Stroke(1.dp.toPx()))
+            // umlaufendes Licht mit Schweif
+            val head = spin * 2f * PI.toFloat()
+            val steps = 60
+            var prev = Offset(cx + rx * cos(head - steps * 0.03f), cy + ry * sin(head - steps * 0.03f))
+            for (k in steps - 1 downTo 0) {
+                val f = 1f - k / steps.toFloat()
+                val a = head - k * 0.03f
+                val p = Offset(cx + rx * cos(a), cy + ry * sin(a))
+                // hinten (oben) etwas dunkler – wirkt räumlich
+                val depth = 0.5f + 0.5f * ((sin(a) + 1f) / 2f)
+                drawLine(c.accent2.copy(alpha = f * f * 0.95f * depth), prev, p, strokeWidth = (0.8f + 2.6f * f).dp.toPx(), cap = StrokeCap.Round)
+                prev = p
+            }
+            val hx = cx + rx * cos(head)
+            val hy = cy + ry * sin(head)
+            drawCircle(
+                Brush.radialGradient(listOf(Color.White.copy(alpha = 0.9f), c.accent2.copy(alpha = 0.5f), Color.Transparent), Offset(hx, hy), 12.dp.toPx()),
+                radius = 12.dp.toPx(), center = Offset(hx, hy),
+            )
+            // Schatten unter dem Auto
+            drawOval(
+                Brush.radialGradient(listOf(Color.Black.copy(alpha = if (c.isDark) 0.55f else 0.18f), Color.Transparent), Offset(cx, cy), rx * 0.7f),
+                topLeft = Offset(cx - rx * 0.7f, cy - ry * 0.55f), size = Size(rx * 1.4f, ry * 1.1f),
+            )
+        }
+        HeroPicture(
+            data, store,
+            Modifier.fillMaxSize()
+                .padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 30.dp)
+                .graphicsLayer {
+                    val d = drive.value
+                    translationX = (1f - d) * -size.width * 0.9f
+                    alpha = (d * 2.2f).coerceAtMost(1f)
+                    // beim Hereinfahren leicht gestreckt, dann federt es ein
+                    scaleX = 1f + (1f - d) * 0.08f
+                    scaleY = settle.value
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                }
+                .lightSweep(strength = if (c.isDark) 0.22f else 0.35f),
+        )
+    }
+}
+
+/** Rundinstrument: Tankfüllung als leuchtender Bogen, in der Mitte die Reichweite. */
+@Composable
+private fun TankRing(fraction: Float, range: Int?, low: Boolean, modifier: Modifier = Modifier) {
+    val c = colors()
+    val shown = remember { Animatable(0f) }
+    LaunchedEffect(fraction) { shown.animateTo(fraction.coerceIn(0f, 1f), tween(1700, easing = Motion.ExpoOut)) }
+    val from = if (low) c.warn else c.fillStart
+    val to = if (low) c.bad else c.accent2
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = 11.dp.toPx()
+            val inset = stroke / 2 + 7.dp.toPx()
+            val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+            val topLeft = Offset(inset, inset)
+            val startAngle = 135f
+            val sweepAll = 270f
+            // Skalenstriche außen
+            val r = size.minDimension / 2
+            for (i in 0..18) {
+                val a = ((startAngle + sweepAll * i / 18f) * PI / 180f).toFloat()
+                val major = i % 3 == 0
+                val r1 = r - (if (major) 5.dp else 3.dp).toPx()
+                drawLine(
+                    c.muted.copy(alpha = if (major) 0.55f else 0.25f),
+                    Offset(center.x + r1 * cos(a), center.y + r1 * sin(a)), Offset(center.x + r * cos(a), center.y + r * sin(a)),
+                    strokeWidth = 1.2.dp.toPx(), cap = StrokeCap.Round,
+                )
+            }
+            drawArc(c.track, startAngle, sweepAll, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+            val sweep = sweepAll * shown.value
+            if (sweep > 0.5f) {
+                rotate(startAngle) {
+                    drawArc(
+                        Brush.sweepGradient(0f to from, 0.75f to to, 1f to from),
+                        0f, sweep, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round),
+                    )
+                }
+                // leuchtende Spitze
+                val a = ((startAngle + sweep) * PI / 180f).toFloat()
+                val rr = arcSize.width / 2
+                val p = Offset(center.x + rr * cos(a), center.y + rr * sin(a))
+                drawCircle(Brush.radialGradient(listOf(to.copy(alpha = 0.7f), Color.Transparent), p, stroke * 1.8f), stroke * 1.8f, p)
+                drawCircle(Color.White.copy(alpha = 0.9f), stroke * 0.22f, p)
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                range?.de() ?: "–",
+                style = TextStyle(
+                    brush = if (low) Brush.verticalGradient(listOf(c.warn, c.bad)) else c.accentBrush,
+                    fontSize = 32.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.2).sp, fontFeatureSettings = TABULAR,
+                ),
+            )
+            Text("km Reichweite", color = c.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
+            Text("ca. ${(fraction * 100).roundToInt()} % Tank", color = c.subtle, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** Karte mit Plakette, Titel, Text und Pfeil – antippbar. */
+@Composable
+private fun ActionCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    highlight: Boolean = false,
+) {
+    val c = colors()
+    AppCard(onClick = onClick, modifier = if (highlight) Modifier.border(1.dp, Brush.linearGradient(listOf(c.accent.copy(alpha = 0.7f), c.accent2.copy(alpha = 0.2f))), CardShape) else Modifier) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(icon, size = 44.dp)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                Text(subtitle, color = c.muted, fontSize = 12.sp, lineHeight = 16.sp)
+            }
+            Spacer(Modifier.width(8.dp))
+            Icon(AppIcons.ChevronRight, null, tint = c.accent, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+/** Kachel für das Raster unten: Plakette oben, Titel, kurzer Text. */
+@Composable
+private fun TileCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = colors().accent,
+) {
+    val c = colors()
+    AppCard(modifier, onClick = onClick, spacing = 4.dp, padding = PaddingValues(16.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            IconBadge(icon, tint = tint, size = 40.dp)
+            Spacer(Modifier.weight(1f))
+            Icon(AppIcons.ChevronRight, null, tint = c.muted, modifier = Modifier.size(16.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(title, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+        Text(subtitle, color = c.muted, fontSize = 12.sp, lineHeight = 16.sp, minLines = 2)
     }
 }
 
@@ -392,25 +604,48 @@ private fun ParkingCard(parking: Parking?, store: AppStore) {
 
     AppCard(padding = PaddingValues(0.dp), spacing = 0.dp) {
         if (hasCoords) {
-            Box(Modifier.fillMaxWidth().height(160.dp)) {
+            Box(Modifier.fillMaxWidth().height(170.dp)) {
                 ParkingMap(lat = lat!!, lon = lon!!, modifier = Modifier.matchParentSize())
+                // Karte läuft unten weich in die Karte aus
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(56.dp)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, c.card.copy(alpha = 0.92f))))
+                )
+                if (parking != null) {
+                    Row(
+                        Modifier.align(Alignment.TopStart).padding(12.dp).height(30.dp).glass(PillShape, emphasized = true).padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(AppIcons.Pin, null, tint = c.accent, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(ageText(parking.time), color = c.text, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
                 // Tippen öffnet die Karte im Vollbild (die Vorschau selbst lässt sich nicht verschieben)
                 Box(Modifier.matchParentSize().clickable(role = Role.Button) { fullscreen = true })
             }
         } else {
-            Box(Modifier.fillMaxWidth().height(80.dp).background(c.mapBg), contentAlignment = Alignment.Center) {
-                Text(
-                    if (parking == null) "Noch kein Parkplatz gespeichert" else "Für diesen Parkplatz gibt es keine Position",
-                    color = c.muted, fontSize = 12.sp,
-                )
+            Box(
+                Modifier.fillMaxWidth().height(90.dp)
+                    .background(Brush.verticalGradient(listOf(c.accentSoft.copy(alpha = 0.45f), Color.Transparent))),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(AppIcons.Pin, null, tint = c.accent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (parking == null) "Noch kein Parkplatz gespeichert" else "Für diesen Parkplatz gibt es keine Position",
+                        color = c.subtle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 18.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (parking != null) {
                     val t = parking.time
                     val day = if (t.date == today()) "Heute" else t.date.de()
-                    Text("Hier geparkt · ${ageText(t)}", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("Hier geparkt · ${ageText(t)}", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                     Text("$day, ${t.hhmm()} Uhr", color = c.muted, fontSize = 12.sp)
                     if (parking.note.isNotBlank() && parking.note != "ohne GPS") {
                         Text(parking.note, color = c.muted, fontSize = 12.sp)
@@ -468,12 +703,7 @@ private fun ParkingCard(parking: Parking?, store: AppStore) {
         Dialog(onDismissRequest = { fullscreen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.fillMaxSize().background(c.bg)) {
                 ParkingMap(lat = lat!!, lon = lon!!, modifier = Modifier.fillMaxSize(), interactive = true)
-                Box(
-                    Modifier.align(Alignment.TopStart).padding(12.dp).size(40.dp).clip(CircleShape)
-                        .background(c.card).border(1.dp, c.border, CircleShape)
-                        .clickable(role = Role.Button) { fullscreen = false },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(AppIcons.Close, contentDescription = "Schließen", tint = c.text, modifier = Modifier.size(20.dp)) }
+                IconCircleButton(AppIcons.Close, "Schließen", { fullscreen = false }, Modifier.align(Alignment.TopStart).padding(12.dp))
             }
         }
     }

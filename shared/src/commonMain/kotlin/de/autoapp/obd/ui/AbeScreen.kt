@@ -138,7 +138,7 @@ private fun PartList(data: AppData, store: AppStore, onOpen: (Long) -> Unit, onN
         )
 
         AppCard {
-            Label("Für die Kontrolle")
+            CardTitle("Für die Kontrolle")
             BigValue(carry.size.toString(), if (carry.size == 1) "Dokument im Auto" else "Dokumente im Auto")
             if (carry.isEmpty()) {
                 Text("Aktuell musst du keine ABE mitführen.", color = c.muted, fontSize = 13.sp)
@@ -164,22 +164,19 @@ private fun PartList(data: AppData, store: AppStore, onOpen: (Long) -> Unit, onN
         }
 
         AppCard {
-            Label("Teil hinzufügen")
+            CardTitle("Teil hinzufügen")
             PickerButtons(picker, primary = true)
             PillButton("Ohne Scan anlegen", onClick = { onNew(emptyList()) }, primary = false, icon = AppIcons.Plus)
             error?.let { Text(it, color = c.bad, fontSize = 13.sp) }
         }
 
         if (data.parts.isEmpty()) {
-            AppCard {
-                Icon(AppIcons.Shield, null, tint = c.muted, modifier = Modifier.size(28.dp))
-                Text("Anbauteile und ihre Papiere", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "Lege Felgen, Fahrwerk, Auspuff und andere Anbauteile an und scanne ABE, Gutachten oder " +
-                        "Abnahmebescheinigung. Die App zeigt dir, was ins Auto gehört und wo noch eine Abnahme fehlt.",
-                    color = c.muted, fontSize = 14.sp, lineHeight = 20.sp,
-                )
-            }
+            EmptyState(
+                icon = AppIcons.Shield,
+                title = "Anbauteile und ihre Papiere",
+                text = "Lege Felgen, Fahrwerk, Auspuff und andere Anbauteile an und scanne ABE, Gutachten oder " +
+                    "Abnahmebescheinigung. Die App zeigt dir, was ins Auto gehört und wo noch eine Abnahme fehlt.",
+            )
             return@ScreenColumn
         }
 
@@ -267,7 +264,7 @@ private fun PartDetail(
         }
 
         AppCard {
-            Label("Dokumente")
+            CardTitle("Dokumente")
             if (p.files.isEmpty()) {
                 Text("Noch kein Scan hinterlegt. Über „Bearbeiten“ kannst du ABE oder Gutachten hinzufügen.", color = c.muted, fontSize = 14.sp, lineHeight = 20.sp)
             } else {
@@ -304,7 +301,7 @@ private fun PartDetail(
         )
         if (invoice != null) {
             AppCard {
-                Label("Verknüpfte Rechnung")
+                CardTitle("Verknüpfte Rechnung")
                 ListRow(
                     title = invoice.title,
                     subtitle = invoice.date.de(),
@@ -461,14 +458,14 @@ private fun PartForm(
         ScreenHeader(if (existing == null) "Neues Anbauteil" else "Anbauteil bearbeiten", onBack = onCancel)
 
         AppCard {
-            Label("Dokumente")
+            CardTitle("Dokumente")
             PageStrip(store, kept, added, onRemoveExisting = { kept.remove(it) }, onRemovePicked = { added.remove(it) })
             PickerButtons(picker)
             DocumentAiBar(ai, hasFiles = kept.isNotEmpty() || added.isNotEmpty(), onRun = ::readWithAi)
         }
 
         AppCard {
-            Label("Teil")
+            CardTitle("Teil")
             AppTextField(name, { name = it }, "Name *", placeholder = "z. B. Sommerfelgen 18 Zoll")
             ChoiceChips(PartCategory.entries, category, { it.label }, { category = it })
             AppTextField(manufacturer, { manufacturer = it }, "Hersteller")
@@ -476,7 +473,7 @@ private fun PartForm(
         }
 
         AppCard {
-            Label("Genehmigung")
+            CardTitle("Genehmigung")
             ChoiceChips(ApprovalType.entries, approval, { it.short }, { approval = it })
             Text(approval.label, color = c.muted, fontSize = 13.sp)
             numberLabel(approval)?.let { AppTextField(approvalNumber, { approvalNumber = it }, it) }
@@ -494,14 +491,14 @@ private fun PartForm(
         }
 
         AppCard {
-            Label("Einbau")
+            CardTitle("Einbau")
             DateField(installedOn, { installedOn = it }, "Datum")
             AppTextField(installedKm, { installedKm = it }, "Kilometerstand", keyboardType = KeyboardType.Number)
             AppTextField(installedBy, { installedBy = it }, "Eingebaut von")
         }
 
         AppCard {
-            Label("Kauf")
+            CardTitle("Kauf")
             DateField(boughtOn, { boughtOn = it }, "Datum")
             AppTextField(price, { price = it }, "Preis in €", keyboardType = KeyboardType.Decimal)
             AppTextField(seller, { seller = it }, "Händler")
@@ -514,7 +511,7 @@ private fun PartForm(
         }
 
         AppCard {
-            Label("Sonstiges")
+            CardTitle("Sonstiges")
             MultiLineField(note, { note = it }, "Notiz")
             SwitchRow("Ausgebaut", "Bleibt zur Dokumentation in der Liste", removed) { removed = it }
         }

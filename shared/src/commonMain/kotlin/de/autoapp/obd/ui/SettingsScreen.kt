@@ -28,7 +28,7 @@ fun SettingsScreen(data: AppData, store: AppStore, onBack: () -> Unit, onOpenAda
         ScreenHeader("Einstellungen", onBack = onBack)
 
         AppCard(spacing = 6.dp) {
-            Label("Mein Auto")
+            CardTitle("Mein Auto")
             ListRow(
                 data.profile.name, data.profile.model.ifBlank { "Modell eintragen" },
                 trailingText = "ändern", onClick = { editCar = true },
@@ -55,14 +55,14 @@ fun SettingsScreen(data: AppData, store: AppStore, onBack: () -> Unit, onOpenAda
         }
 
         AppCard(spacing = 4.dp) {
-            Label("Darstellung")
+            CardTitle("Darstellung")
             SegmentedControl(listOf("Dunkel", "Hell"), if (data.darkMode) 0 else 1, { store.setDarkMode(it == 0) })
         }
 
         HeroImageSettings(data, store)
 
         AppCard(spacing = 6.dp) {
-            Label("Mitteilungen")
+            CardTitle("Mitteilungen")
             SwitchRow(
                 "Mitteilungen aufs Handy",
                 "Selten: nach dem Abstellen (Ort, km, Tank), beim Tanken, bei knapper Reichweite",
@@ -71,7 +71,7 @@ fun SettingsScreen(data: AppData, store: AppStore, onBack: () -> Unit, onOpenAda
         }
 
         AppCard(spacing = 6.dp) {
-            Label("OBD2-Adapter")
+            CardTitle("OBD2-Adapter")
             ListRow("Adapter verbinden", "Bluetooth- oder WLAN-Adapter, Live-Werte, Fehlercodes", onClick = onOpenAdapter) {
                 androidx.compose.material3.Icon(AppIcons.ChevronRight, null, tint = c.muted)
             }
@@ -91,7 +91,7 @@ fun SettingsScreen(data: AppData, store: AppStore, onBack: () -> Unit, onOpenAda
 
         if (data.isSample) {
             AppCard {
-                Label("Beispieldaten")
+                CardTitle("Beispieldaten")
                 Text("Tankungen, Serviceheft, Erinnerungen und Parkplatz sind Beispielwerte.", color = c.muted, fontSize = 13.sp)
                 PillButton("Beispieldaten entfernen", onClick = { confirmClear = true }, primary = false)
             }

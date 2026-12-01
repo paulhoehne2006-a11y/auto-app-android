@@ -1,5 +1,6 @@
 package de.autoapp.obd.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -84,7 +85,7 @@ fun ServiceScreen(data: AppData, store: AppStore, obd: ObdUiState, onReadDtcs: (
 
         // 1) Vom Auto gemeldet
         AppCard {
-            Label("Vom Auto gemeldet")
+            CardTitle("Vom Auto gemeldet")
             if (obd.conn != ConnState.CONNECTED) {
                 Text("Kein Adapter verbunden", color = c.muted, fontSize = 14.sp)
                 PillButton("Adapter verbinden", onClick = onOpenAdapter, icon = AppIcons.Bluetooth)
@@ -128,7 +129,7 @@ fun ServiceScreen(data: AppData, store: AppStore, obd: ObdUiState, onReadDtcs: (
         // 2) Erinnerungen
         AppCard {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Label("Erinnerungen", Modifier.weight(1f))
+                CardTitle("Erinnerungen", Modifier.weight(1f))
                 PillButton("Neu", onClick = { showAddReminder = true }, primary = false, icon = AppIcons.Plus)
             }
             if (reminders.isEmpty()) {
@@ -151,7 +152,7 @@ fun ServiceScreen(data: AppData, store: AppStore, obd: ObdUiState, onReadDtcs: (
         // 3) Serviceheft
         AppCard {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Label("Serviceheft", Modifier.weight(1f))
+                CardTitle("Serviceheft", Modifier.weight(1f))
                 PillButton("Neu", onClick = { showAddService = true }, primary = false, icon = AppIcons.Plus)
             }
             if (services.isEmpty()) {
@@ -172,7 +173,7 @@ fun ServiceScreen(data: AppData, store: AppStore, obd: ObdUiState, onReadDtcs: (
 
         // 4) Kosten
         AppCard {
-            Label("Service letzte 12 Monate")
+            CardTitle("Service letzte 12 Monate")
             BigValue("${cost12.de(0)} €", null)
         }
 
@@ -229,12 +230,15 @@ private fun QuickPicks(options: List<String>, onPick: (String) -> Unit) {
     val c = colors()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { o ->
-            val shape = RoundedCornerShape(18.dp)
+            val shape = RoundedCornerShape(50)
+            val press = rememberPress(0.92f)
             Box(
-                Modifier.defaultMinSize(minHeight = 44.dp)
+                Modifier.defaultMinSize(minHeight = 40.dp)
+                    .then(press.scaleModifier)
                     .clip(shape)
-                    .border(1.dp, c.track, shape)
-                    .clickable(role = Role.Button) { onPick(o) }
+                    .background(c.cardHigh)
+                    .border(0.75.dp, c.border, shape)
+                    .then(press.clickModifier(onClick = { onPick(o) }))
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {

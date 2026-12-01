@@ -43,7 +43,7 @@ fun TripsScreen(data: AppData, store: AppStore, onBack: () -> Unit) {
         val now = today()
         val month = data.trips.filter { it.start.year == now.year && it.start.month.number == now.month.number }
         AppCard {
-            Label("${Consumption.monthLabel(now.month.number)} ${now.year}")
+            CardTitle("${Consumption.monthLabel(now.month.number)} ${now.year}")
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 Column { Label("Fahrten"); BigValue(month.size.toString(), null) }
                 Column { Label("Strecke"); BigValue(month.sumOf { it.km ?: 0 }.de(), "km") }
@@ -67,13 +67,12 @@ fun TripsScreen(data: AppData, store: AppStore, onBack: () -> Unit) {
         }
 
         if (data.trips.isEmpty()) {
-            AppCard {
-                Text(
-                    "Noch keine Fahrten. Mit verbundenem Adapter wird jede Fahrt automatisch eingetragen – " +
-                        "vom Starten bis zum Abstellen, mit Adresse, Kilometern und Verbrauch.",
-                    color = c.muted, fontSize = 14.sp, lineHeight = 20.sp,
-                )
-            }
+            EmptyState(
+                icon = AppIcons.Route,
+                title = "Noch keine Fahrten",
+                text = "Mit verbundenem Adapter wird jede Fahrt automatisch eingetragen – " +
+                    "vom Starten bis zum Abstellen, mit Adresse, Kilometern und Verbrauch.",
+            )
         }
 
         data.trips.groupBy { it.start.date }.entries.take(60).forEach { (date, trips) ->

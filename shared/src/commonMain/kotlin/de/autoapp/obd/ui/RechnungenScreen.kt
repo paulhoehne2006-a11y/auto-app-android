@@ -113,22 +113,19 @@ private fun InvoiceList(data: AppData, store: AppStore, onOpen: (Long) -> Unit, 
         ScreenHeader("Rechnungen", "$count · $year: ${euro(Invoices.total(thisYear))}")
 
         AppCard {
-            Label("Beleg hinzufügen")
+            CardTitle("Beleg hinzufügen")
             PickerButtons(picker, primary = true)
             PillButton("Ohne Scan anlegen", onClick = { onNew(emptyList()) }, primary = false, icon = AppIcons.Plus)
             error?.let { Text(it, color = c.bad, fontSize = 13.sp) }
         }
 
         if (all.isEmpty()) {
-            AppCard {
-                Icon(AppIcons.Receipt, null, tint = c.muted, modifier = Modifier.size(28.dp))
-                Text("Hier landen deine Rechnungen", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "Scanne Werkstatt-, Teile- oder Tankrechnungen ab. Sie werden nach Jahr und Kategorie sortiert, " +
-                        "du findest sie über die Suche und siehst, was das Auto im Jahr kostet. Alles bleibt auf diesem Gerät.",
-                    color = c.muted, fontSize = 14.sp, lineHeight = 20.sp,
-                )
-            }
+            EmptyState(
+                icon = AppIcons.Receipt,
+                title = "Hier landen deine Rechnungen",
+                text = "Scanne Werkstatt-, Teile- oder Tankrechnungen ab. Sie werden nach Jahr und Kategorie sortiert, " +
+                    "du findest sie über die Suche und siehst, was das Auto im Jahr kostet. Alles bleibt auf diesem Gerät.",
+            )
             return@ScreenColumn
         }
 
@@ -167,7 +164,7 @@ private fun YearSummary(year: Int, list: List<Invoice>) {
         .sortedByDescending { it.second }
         .take(3)
     AppCard {
-        Label("$year")
+        CardTitle("$year")
         BigValue(Invoices.total(list).de(2), "€")
         Text(
             if (list.size == 1) "1 Rechnung in diesem Jahr" else "${list.size} Rechnungen in diesem Jahr",
@@ -252,7 +249,7 @@ private fun InvoiceDetail(data: AppData, store: AppStore, inv: Invoice, onBack: 
 
         if (linkedParts.isNotEmpty()) {
             AppCard(spacing = 6.dp) {
-                Label("Verknüpfung")
+                CardTitle("Verknüpfung")
                 Text(
                     "Gehört zu Anbauteil: " + linkedParts.joinToString(", ") { it.name },
                     color = c.text, fontSize = 14.sp, lineHeight = 19.sp,
@@ -362,7 +359,7 @@ private fun InvoiceForm(
         ScreenHeader(if (existing == null) "Neue Rechnung" else "Rechnung bearbeiten", onBack = onCancel)
 
         AppCard {
-            Label("Seiten")
+            CardTitle("Seiten")
             PageStrip(
                 store, kept, added,
                 onRemoveExisting = { kept.remove(it) },
@@ -374,7 +371,7 @@ private fun InvoiceForm(
 
         AppCard {
             AppTextField(title, { title = it }, "Titel *", placeholder = "Inspektion 120.000 km")
-            Label("Kategorie")
+            CardTitle("Kategorie")
             ChoiceChips(InvoiceCategory.entries, category, { it.label }, { category = it })
             DateField(date, { date = it }, "Datum *")
             AppTextField(amount, { amount = it }, "Betrag in € (optional)", keyboardType = KeyboardType.Decimal)

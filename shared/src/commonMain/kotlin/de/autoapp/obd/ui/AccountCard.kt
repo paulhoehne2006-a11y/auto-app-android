@@ -33,7 +33,7 @@ fun AccountCard(sync: SyncManager) {
     var code by remember { mutableStateOf("") }
 
     AppCard(spacing = 10.dp) {
-        Label("Konto & Abgleich")
+        CardTitle("Konto & Abgleich")
         when {
             !s.configured -> Text(
                 "Noch nicht eingerichtet. Mit einem Konto haben iPhone, Android und Windows denselben Stand – " +

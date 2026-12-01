@@ -19,6 +19,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -61,9 +65,17 @@ fun HeroPicture(data: AppData, store: AppStore, modifier: Modifier = Modifier) {
         data.heroImage == "golf" ->
             Image(painterResource(Res.drawable.golf), "Golf 7", modifier.fillMaxSize(), alignment = Alignment.BottomCenter, contentScale = ContentScale.Fit)
         else -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            // Logo schwebt leicht über dem Drehteller und leuchtet
+            val c = colors()
+            val bob by breathing(-5f, 5f, 2600)
+            val shape = RoundedCornerShape(34.dp)
             Image(
                 painterResource(Res.drawable.logo), "Logo",
-                Modifier.padding(bottom = 18.dp).size(132.dp).clip(RoundedCornerShape(32.dp)),
+                Modifier.padding(bottom = 26.dp).size(128.dp)
+                    .graphicsLayer { translationY = bob.dp.toPx() }
+                    .glow(shape, c.glow, radius = 34.dp, alpha = { 0.75f }, offsetY = 10.dp)
+                    .clip(shape)
+                    .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.35f), Color.White.copy(alpha = 0.04f))), shape),
             )
         }
     }
@@ -81,7 +93,7 @@ fun HeroImageSettings(data: AppData, store: AppStore) {
     )
     val kinds = listOf("logo", "golf", "own")
     AppCard(spacing = 10.dp) {
-        Label("Bild oben")
+        CardTitle("Bild oben")
         SegmentedControl(
             listOf("Logo", "Golf", "Eigenes"),
             kinds.indexOf(data.heroImage).coerceAtLeast(0),
@@ -108,7 +120,7 @@ fun HeroImageSettings(data: AppData, store: AppStore) {
             color = c.muted, fontSize = 13.sp, lineHeight = 18.sp,
         )
         Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.bg).padding(12.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.cardHigh).padding(14.dp),
         ) {
             Text(HERO_IMAGE_PROMPT, color = c.subtle, fontSize = 12.sp, lineHeight = 17.sp)
         }

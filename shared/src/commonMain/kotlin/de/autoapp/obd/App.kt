@@ -3,6 +3,23 @@
 package de.autoapp.obd
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.platform.LocalHapticFeedback
+import de.autoapp.obd.ui.LocalBottomBarSpace
+import de.autoapp.obd.ui.glow
+import de.autoapp.obd.ui.looping
+import de.autoapp.obd.ui.tick
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
@@ -274,7 +291,6 @@ private fun AppContent(store: AppStore) {
     val backgroundLocationOk = locationProvider.backgroundAllowed
 
     AppTheme(dark = data.darkMode) {
-        val c = colors()
         val backTarget = remember { BackTarget() }
         // Auf den Reitern: zurück zum vorigen Reiter, sonst zur Startseite
         backTarget.tabs = when {
@@ -285,24 +301,32 @@ private fun AppContent(store: AppStore) {
         }
         SystemBack(backTarget)
         var firstFrame by remember { mutableStateOf(false) }
-        Column(Modifier.fillMaxSize().background(c.bg).drawWithContent {
+        // Unterseiten (Einstellungen, Adapter …) schieben sich wie bei iOS darüber – ohne Leiste unten
+        val dockVisible = overlay == null
+        val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val barSpace = if (dockVisible) DockHeight + DockGap + navInset else 0.dp
+        Box(Modifier.fillMaxSize().drawWithContent {
             drawContent()
             if (!firstFrame) { firstFrame = true; trace("Erstes Bild gezeichnet") }
         }) {
+            AuroraLayer()
             Box(
-                Modifier.weight(1f).fillMaxWidth()
+                Modifier.fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .imePadding()
                     .swipeBack(backTarget)
             ) {
-              CompositionLocalProvider(LocalBackTarget provides backTarget) {
-                // Seitenwechsel: Reiter gleiten zur Seite, Einstellungen und Adapter schieben sich darüber
+              CompositionLocalProvider(LocalBackTarget provides backTarget, LocalBottomBarSpace provides barSpace) {
+                // Seitenwechsel: Reiter schweben über, Einstellungen und Adapter schieben sich darüber
                 AnimatedContent(
                     targetState = overlay to tab,
                     transitionSpec = { screenTransition(initialState, targetState) },
                     contentAlignment = Alignment.TopCenter,
                     label = "Seiten",
                 ) { screen ->
+                  // Unterseiten haben einen eigenen, deckenden Hintergrund, damit beim Hereinschieben nichts durchscheint
+                  Box(Modifier.fillMaxSize()) {
+                    if (screen.first != null) AuroraLayer()
                     when (screen.first) {
                         Overlay.SETTINGS -> SettingsScreen(
                             data = data, store = store,
@@ -330,7 +354,7 @@ private fun AppContent(store: AppStore) {
                             Tab.SERVICE -> Column(Modifier.fillMaxSize()) {
                                 SegmentedControl(
                                     Section.entries.map { it.label }, section.ordinal, { section = Section.entries[it] },
-                                    Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp),
+                                    Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 2.dp),
                                 )
                                 // Wischen nach links/rechts wechselt den Bereich, der Umschalter oben folgt
                                 val pager = rememberPagerState(initialPage = section.ordinal) { Section.entries.size }
@@ -338,91 +362,127 @@ private fun AppContent(store: AppStore) {
                                 LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { section = Section.entries[it] } }
                                 Box(Modifier.weight(1f)) {
                                     HorizontalPager(pager, Modifier.fillMaxSize(), verticalAlignment = Alignment.Top) { page ->
-                                        when (Section.entries[page]) {
-                                            Section.SERVICE -> ServiceScreen(
-                                                data = data, store = store, obd = obdState,
-                                                onReadDtcs = obd::readDtcs,
-                                                onOpenAdapter = { overlay = Overlay.ADAPTER },
-                                            )
-                                            Section.RECHNUNGEN -> RechnungenScreen(
-                                                data = data, store = store,
-                                                openInvoiceId = openInvoiceId,
-                                                onInvoiceOpened = { openInvoiceId = null },
-                                            )
-                                            Section.ABE -> AbeScreen(
-                                                data = data, store = store,
-                                                onOpenInvoice = { id -> openInvoiceId = id; section = Section.RECHNUNGEN },
-                                            )
+                                        // Nachbarseiten treten beim Wischen leicht zurück
+                                        Box(Modifier.graphicsLayer {
+                                            val off = ((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(-1f, 1f)
+                                            val f = kotlin.math.abs(off)
+                                            alpha = 1f - f * 0.5f
+                                            val s = 1f - f * 0.06f
+                                            scaleX = s; scaleY = s
+                                        }) {
+                                            when (Section.entries[page]) {
+                                                Section.SERVICE -> ServiceScreen(
+                                                    data = data, store = store, obd = obdState,
+                                                    onReadDtcs = obd::readDtcs,
+                                                    onOpenAdapter = { overlay = Overlay.ADAPTER },
+                                                )
+                                                Section.RECHNUNGEN -> RechnungenScreen(
+                                                    data = data, store = store,
+                                                    openInvoiceId = openInvoiceId,
+                                                    onInvoiceOpened = { openInvoiceId = null },
+                                                )
+                                                Section.ABE -> AbeScreen(
+                                                    data = data, store = store,
+                                                    onOpenInvoice = { id -> openInvoiceId = id; section = Section.RECHNUNGEN },
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     }
+                  }
                 }
               }
             }
-            BottomNav(
-                selected = if (overlay == null) tab else null,
-                onSelect = { overlay = null; goTab(it) },
-            )
+            // Oben: Inhalt verschwindet weich unter der Statusleiste; unten hinter der Leiste ebenso
+            StatusBarScrim(Modifier.align(Alignment.TopCenter))
+            if (dockVisible) {
+                val bg = colors().bg
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(barSpace + 24.dp)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, bg.copy(alpha = 0.75f), bg.copy(alpha = 0.92f))))
+                )
+            }
+            AnimatedVisibility(
+                visible = dockVisible,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically(spring(dampingRatio = 0.8f, stiffness = 380f)) { it } + fadeIn(tween(220)),
+                exit = slideOutVertically(tween(260, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(180)),
+            ) {
+                FloatingDock(selected = tab, onSelect = { overlay = null; goTab(it) })
+            }
         }
     }
 }
 
-/** Leiste unten wie bei iOS: Start, Verbrauch, Service, Tanken, Rechnungen, ABE. Ein leuchtender Strich gleitet zum gewählten Reiter. */
+private val DockHeight = 68.dp
+private val DockGap = 12.dp
+
+/**
+ * Schwebende Glas-Leiste unten. Die Verlaufs-Pille gleitet zum gewählten Reiter und dehnt sich dabei
+ * wie ein Tropfen (vordere Kante schneller als die hintere). Das Symbol hüpft kurz, das Handy klopft.
+ */
 @Composable
-private fun BottomNav(selected: Tab?, onSelect: (Tab) -> Unit) {
+private fun FloatingDock(selected: Tab, onSelect: (Tab) -> Unit) {
     val c = colors()
-    Column(Modifier.fillMaxWidth().background(c.nav)) {
-        Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.border))
-        BoxWithConstraints(
-            Modifier.fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(start = 4.dp, end = 4.dp, top = 0.dp, bottom = 6.dp)
-        ) {
-            val itemWidth = maxWidth / Tab.entries.size
-            val x by animateDpAsState(itemWidth * (selected?.ordinal ?: 0), spring(dampingRatio = 0.7f, stiffness = 380f), label = "reiter")
-            val pill by animateFloatAsState(if (selected != null) 1f else 0f, label = "pille")
-            // Eigener Touch: leuchtender Strich oben am gewählten Reiter
-            Box(Modifier.offset(x = x).width(itemWidth).height(24.dp), contentAlignment = Alignment.TopCenter) {
-                val glow = c.glow
-                Box(
-                    Modifier.width(64.dp).height(28.dp)
-                        .graphicsLayer { alpha = pill }
-                        .drawBehind {
-                            drawRect(Brush.radialGradient(
-                                listOf(glow.copy(alpha = 0.28f), Color.Transparent),
-                                center = Offset(size.width / 2, 0f), radius = size.width / 2,
-                            ))
-                        }
-                )
-                Box(
-                    Modifier.width(28.dp).height(3.dp)
-                        .graphicsLayer { alpha = pill; scaleX = pill }
-                        .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
-                        .background(c.glow)
-                )
-            }
-            Row(Modifier.fillMaxWidth()) {
+    val haptics = LocalHapticFeedback.current
+    val shape = RoundedCornerShape(34.dp)
+    Box(
+        Modifier.fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(start = 16.dp, end = 16.dp, bottom = DockGap)
+            .height(DockHeight)
+            .dropShadow(shape, Shadow(radius = 28.dp, color = Color.Black, alpha = if (c.isDark) 0.55f else 0.12f, offset = DpOffset(0.dp, 10.dp)))
+            .clip(shape)
+            .background(c.nav)
+            .border(0.75.dp, Brush.verticalGradient(listOf(c.highlight, c.border)), shape)
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(6.dp)) {
+            val n = Tab.entries.size
+            val itemWidth = maxWidth / n
+            var previous by remember { mutableStateOf(selected) }
+            val movingRight = selected.ordinal >= previous.ordinal
+            LaunchedEffect(selected) { previous = selected }
+            // Tropfen-Effekt: die Kante in Bewegungsrichtung ist schneller
+            val fast = spring<androidx.compose.ui.unit.Dp>(dampingRatio = 0.78f, stiffness = 700f)
+            val slow = spring<androidx.compose.ui.unit.Dp>(dampingRatio = 0.85f, stiffness = 260f)
+            val left by animateDpAsState(itemWidth * selected.ordinal, if (movingRight) slow else fast, label = "links")
+            val right by animateDpAsState(itemWidth * (selected.ordinal + 1), if (movingRight) fast else slow, label = "rechts")
+            Box(
+                Modifier.offset(x = left).width(right - left).fillMaxHeight()
+                    .glow(RoundedCornerShape(28.dp), c.fillEnd, radius = 16.dp, alpha = { if (c.isDark) 0.45f else 0.3f }, offsetY = 4.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(c.fillBrush)
+            )
+            Row(Modifier.fillMaxSize()) {
                 Tab.entries.forEach { t ->
                     val on = t == selected
-                    val color by animateColorAsState(if (on) c.accent else c.muted, tween(250), label = "farbe")
-                    val scale by animateFloatAsState(if (on) 1.08f else 1f, spring(dampingRatio = 0.5f, stiffness = 520f), label = "symbol")
+                    val color by animateColorAsState(if (on) c.onAccent else c.muted, tween(220), label = "farbe")
+                    val bounce = remember { Animatable(1f) }
+                    LaunchedEffect(on) {
+                        if (on) {
+                            bounce.snapTo(0.7f)
+                            bounce.animateTo(1f, spring(dampingRatio = 0.38f, stiffness = 520f))
+                        }
+                    }
                     Column(
-                        Modifier.weight(1f).height(58.dp).padding(top = 6.dp)
-                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { onSelect(t) },
+                        Modifier.weight(1f).fillMaxHeight()
+                            .clickable(interactionSource = null, indication = null, role = Role.Tab) {
+                                if (!on) haptics.tick()
+                                onSelect(t)
+                            },
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
                     ) {
                         Icon(
                             t.icon, contentDescription = null, tint = color,
-                            modifier = Modifier.size(22.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+                            modifier = Modifier.size(22.dp).graphicsLayer { scaleX = bounce.value; scaleY = bounce.value },
                         )
-                        // 6 Reiter: kleinere Schrift, damit „Rechnungen“ auf ein iPhone passt
                         Text(
-                            t.label, color = color, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
-                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                            t.label, color = color, fontSize = 10.5.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
+                            fontWeight = if (on) FontWeight.ExtraBold else FontWeight.SemiBold,
                         )
                     }
                 }
@@ -431,7 +491,50 @@ private fun BottomNav(selected: Tab?, onSelect: (Tab) -> Unit) {
     }
 }
 
-/** Reiter: kurzer Schwenk in Leserichtung. Einstellungen/Adapter: schieben sich von rechts herein. */
+/** Weicher Verlauf unter der Statusleiste, damit Inhalt dort nicht hart abgeschnitten wirkt. */
+@Composable
+private fun StatusBarScrim(modifier: Modifier) {
+    val c = colors()
+    val top = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
+    Box(
+        modifier.fillMaxWidth().height(top + 14.dp)
+            .background(Brush.verticalGradient(listOf(c.bg, c.bg.copy(alpha = 0.85f), Color.Transparent)))
+    )
+}
+
+/**
+ * Hintergrund: tiefes Anthrazit, darüber drei weiche Lichtflecken (Indigo, Violett, Cyan),
+ * die ganz langsam wandern – wie Polarlicht hinter Glas. Wird nur neu gezeichnet, nicht neu aufgebaut.
+ */
+@Composable
+private fun AuroraLayer() {
+    // Eigene Grafik-Ebene: pro Bild wird nur das Licht neu gezeichnet, nicht der Inhalt darüber
+    Box(Modifier.fillMaxSize().graphicsLayer().auroraBackground())
+}
+
+@Composable
+private fun Modifier.auroraBackground(): Modifier {
+    val c = colors()
+    val t by looping(40_000)
+    return this.background(c.bg).drawBehind {
+        val w = size.width
+        val h = size.height
+        val a = (t * 2 * kotlin.math.PI).toFloat()
+        val strength = if (c.isDark) 1f else 0.9f
+        fun blob(color: Color, cx: Float, cy: Float, r: Float, alpha: Float) = drawCircle(
+            Brush.radialGradient(listOf(color.copy(alpha = alpha * strength), color.copy(alpha = alpha * strength * 0.35f), Color.Transparent), Offset(cx, cy), r),
+            radius = r, center = Offset(cx, cy),
+        )
+        blob(c.aurora1, w * (0.15f + 0.10f * kotlin.math.sin(a)), h * (0.06f + 0.04f * kotlin.math.cos(a)), w * 0.95f, if (c.isDark) 0.30f else 0.30f)
+        blob(c.aurora2, w * (0.95f + 0.08f * kotlin.math.cos(a * 2)), h * (0.20f + 0.05f * kotlin.math.sin(a)), w * 0.80f, if (c.isDark) 0.22f else 0.28f)
+        blob(c.aurora3, w * (0.40f + 0.20f * kotlin.math.sin(a * 3)), h * (0.98f + 0.03f * kotlin.math.cos(a * 2)), w * 0.90f, if (c.isDark) 0.12f else 0.18f)
+    }
+}
+
+/**
+ * Reiter: schweben mit leichtem Zoom über. Unterseiten (Einstellungen, Adapter …): schieben sich wie bei iOS
+ * ganz von rechts herein, die Seite darunter weicht ein Stück zurück und verblasst.
+ */
 private fun screenTransition(from: Pair<Overlay?, Tab>, to: Pair<Overlay?, Tab>): ContentTransform {
     val (fromO, fromT) = from
     val (toO, toT) = to
@@ -441,11 +544,19 @@ private fun screenTransition(from: Pair<Overlay?, Tab>, to: Pair<Overlay?, Tab>)
         fromO != null && toO != null -> toO.ordinal >= fromO.ordinal
         else -> toT.ordinal >= fromT.ordinal
     }
-    val overlay = fromO != toO
     val dir = if (forward) 1 else -1
-    val share = if (overlay) 0.35f else 0.12f
-    val curve = tween<IntOffset>(340, easing = FastOutSlowInEasing)
-    val enter = slideInHorizontally(curve) { (dir * it * share).toInt() } + fadeIn(tween(260, delayMillis = 40))
-    val exit = slideOutHorizontally(curve) { (-dir * it * share * 0.4f).toInt() } + fadeOut(tween(160))
+    val slide = spring(dampingRatio = 0.92f, stiffness = 340f, visibilityThreshold = IntOffset.VisibilityThreshold)
+    if (fromO != toO) {
+        // Unterseite: voller Schub wie ein Navigations-Push
+        val enter = slideInHorizontally(slide) { if (forward) it else -it / 3 } + fadeIn(tween(240, delayMillis = if (forward) 0 else 40))
+        val exit = slideOutHorizontally(slide) { if (forward) -it / 3 else it } + fadeOut(tween(if (forward) 280 else 220))
+        return ContentTransform(enter, exit, targetContentZIndex = if (forward) 1f else 0f, sizeTransform = SizeTransform(clip = false))
+    }
+    val enter = slideInHorizontally(slide) { (dir * it * 0.10f).toInt() } +
+        scaleIn(spring(dampingRatio = 0.85f, stiffness = 300f), initialScale = 0.96f) +
+        fadeIn(tween(260, delayMillis = 60))
+    val exit = slideOutHorizontally(slide) { (-dir * it * 0.06f).toInt() } +
+        scaleOut(tween(200), targetScale = 0.98f) +
+        fadeOut(tween(150))
     return ContentTransform(enter, exit, sizeTransform = SizeTransform(clip = false))
 }

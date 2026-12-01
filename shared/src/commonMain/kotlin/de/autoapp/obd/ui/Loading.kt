@@ -36,6 +36,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -75,32 +78,70 @@ fun LoadingRow(text: String, color: Color = colors().accent, modifier: Modifier 
     }
 }
 
-/** Ganzer Bildschirm beim Start: Logo atmet, Ring dreht sich, Punkte laufen. */
+/** Ganzer Bildschirm beim Start: Logo schwebt und leuchtet, ein Verlaufs-Ring kreist darum. */
 @Composable
 fun LoadingScreen(message: String = "Daten werden geladen") {
     val c = colors()
     var slow by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(8_000); slow = true }
-    val scale by breathing(0.94f, 1.04f, 1400)
-    Box(Modifier.fillMaxSize().background(c.bg), contentAlignment = Alignment.Center) {
+    val scale by breathing(0.95f, 1.04f, 1500)
+    val spin by looping(1400)
+    Box(
+        Modifier.fillMaxSize().background(c.bg).drawBehind {
+            drawCircle(
+                Brush.radialGradient(listOf(c.glow.copy(alpha = 0.35f), c.aurora2.copy(alpha = 0.10f), Color.Transparent), center, size.minDimension * 0.7f),
+                size.minDimension * 0.7f, center,
+            )
+        },
+        contentAlignment = Alignment.Center,
+    ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(contentAlignment = Alignment.Center) {
-                LoadingSpinner(132.dp, c.glow, c.track, 3.dp)
+                Canvas(Modifier.size(150.dp)) {
+                    val w = 3.dp.toPx()
+                    drawCircle(c.track, radius = size.minDimension / 2 - w, style = Stroke(w))
+                    rotate(spin * 360f) {
+                        drawArc(
+                            Brush.sweepGradient(listOf(Color.Transparent, c.fillStart, c.accent2, Color.White)),
+                            0f, 300f, false, Offset(w, w), Size(size.width - 2 * w, size.height - 2 * w), style = Stroke(w, cap = StrokeCap.Round),
+                        )
+                    }
+                }
                 Image(
                     painterResource(Res.drawable.logo), contentDescription = "Logo",
-                    modifier = Modifier.size((96 * scale).dp).clip(RoundedCornerShape(24.dp)),
+                    modifier = Modifier.size(104.dp).graphicsLayer { scaleX = scale; scaleY = scale }
+                        .glow(RoundedCornerShape(28.dp), c.glow, radius = 30.dp, alpha = { 0.7f })
+                        .clip(RoundedCornerShape(28.dp)),
                 )
             }
-            Spacer(Modifier.height(28.dp))
-            Text(message, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(10.dp))
-            LoadingDots(c.glow)
+            Spacer(Modifier.height(30.dp))
+            Text(message, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.2).sp)
+            Spacer(Modifier.height(12.dp))
+            LoadingDots(c.accent)
             if (slow) {
                 Spacer(Modifier.height(18.dp))
                 Text("Dauert länger als sonst …", color = c.warn, fontSize = 12.sp)
             }
         }
     }
+}
+
+/** Platzhalter mit wanderndem Schimmer, solange Inhalte laden. */
+@Composable
+fun ShimmerBox(modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(8.dp)) {
+    val c = colors()
+    val t by looping(1400)
+    Box(
+        modifier.clip(shape).drawBehind {
+            val x = -size.width + 3 * size.width * t
+            drawRect(
+                Brush.linearGradient(
+                    listOf(c.cardHigh, if (c.isDark) Color(0xFF2E3650) else Color(0xFFF7F8FC), c.cardHigh),
+                    start = Offset(x, 0f), end = Offset(x + size.width, size.height),
+                ),
+            )
+        }
+    )
 }
 
 /** Drei Punkte, die nacheinander hüpfen. */

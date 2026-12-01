@@ -1,5 +1,17 @@
 package de.autoapp.obd.ui
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
@@ -64,29 +76,56 @@ fun TankenScreen(data: AppData, locate: suspend () -> LocationResult) {
         SegmentedControl(FUEL_TYPES, type, onSelect = { type = it })
 
         when (val s = state) {
-            Load.Busy -> AppCard { LoadingRow("Suche Tankstellen …") }
-            is Load.Failed -> AppCard {
-                Text(s.message, color = c.muted, fontSize = 14.sp, lineHeight = 20.sp)
-                PillButton("Nochmal versuchen", onClick = { reload++ }, primary = false)
+            Load.Busy -> {
+                // Platzhalter mit Schimmer, bis die Preise da sind
+                AppCard {
+                    ShimmerBox(Modifier.width(140.dp).height(12.dp))
+                    ShimmerBox(Modifier.width(190.dp).height(40.dp))
+                    ShimmerBox(Modifier.width(220.dp).height(12.dp))
+                }
+                AppCard(spacing = 16.dp) {
+                    repeat(5) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ShimmerBox(Modifier.size(34.dp), RoundedCornerShape(12.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ShimmerBox(Modifier.fillMaxWidth(0.6f).height(12.dp))
+                                ShimmerBox(Modifier.fillMaxWidth(0.4f).height(10.dp))
+                            }
+                            ShimmerBox(Modifier.width(56.dp).height(16.dp))
+                        }
+                    }
+                }
+                LoadingRow("Suche Tankstellen …", c.muted)
             }
+            is Load.Failed -> EmptyState(
+                icon = AppIcons.Fuel,
+                title = "Gerade keine Preise",
+                text = s.message,
+                action = "Nochmal versuchen",
+                onAction = { reload++ },
+            )
             is Load.Done -> {
                 val withPrice = s.stations.any { it.price != null }
                 val sorted = if (withPrice) s.stations.sortedWith(compareBy({ it.price == null }, { it.price }, { it.distKm })) else s.stations
                 if (s.nearParking) Text("Ohne aktuellen Standort – gezeigt wird die Umgebung des Parkplatzes.", color = c.muted, fontSize = 12.sp)
                 sorted.firstOrNull { it.price != null }?.let { best ->
-                    AppCard {
-                        Label("Am günstigsten in 5 km")
-                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            BigValue(best.price!!.de(3), "€/l", color = c.accent)
+                    AppCard(
+                        Modifier.border(1.dp, Brush.linearGradient(listOf(c.accent.copy(alpha = 0.65f), c.accent2.copy(alpha = 0.15f))), CardShape),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Label("Am günstigsten in 5 km", Modifier.weight(1f))
+                            IconBadge(AppIcons.Fuel, size = 34.dp)
                         }
-                        Text("${best.name} · ${best.distKm.de(1)} km", color = c.text, fontSize = 14.sp)
+                        BigValue(best.price!!.de(3), "€/l", color = c.accent, size = 44)
+                        Text("${best.name} · ${best.distKm.de(1)} km", color = c.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                AppCard(spacing = 8.dp) {
-                    Label(if (withPrice) "Nach Preis sortiert" else "Nach Entfernung sortiert")
+                AppCard(spacing = 6.dp) {
+                    CardTitle(if (withPrice) "Nach Preis sortiert" else "Nach Entfernung sortiert")
                     sorted.take(20).forEachIndexed { i, st ->
                         if (i > 0) CardDivider()
-                        StationRow(st) {
+                        StationRow(st, rank = i + 1, cheapest = withPrice && i == 0) {
                             val url = if (platformKind == PlatformKind.IOS) "https://maps.apple.com/?daddr=${st.lat},${st.lon}"
                             else "https://www.google.com/maps/dir/?api=1&destination=${st.lat},${st.lon}"
                             uri.openUri(url)
@@ -104,17 +143,29 @@ fun TankenScreen(data: AppData, locate: suspend () -> LocationResult) {
 }
 
 @Composable
-private fun StationRow(s: FuelStation, onClick: () -> Unit) {
+private fun StationRow(s: FuelStation, rank: Int, cheapest: Boolean, onClick: () -> Unit) {
     val c = colors()
+    val press = rememberPress(0.97f)
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().then(press.scaleModifier).then(press.clickModifier(onClick = onClick)).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(
+            Modifier.size(34.dp).clip(RoundedCornerShape(12.dp))
+                .background(if (cheapest) c.fillBrush else SolidColor(c.cardHigh)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("$rank", color = if (cheapest) c.onAccent else c.subtle, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(s.name, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             val sub = listOfNotNull(s.address.takeIf { it.isNotEmpty() }, "${s.distKm.de(1)} km", if (s.open == false) "geschlossen" else null)
             Text(sub.joinToString(" · "), color = if (s.open == false) c.warn else c.muted, fontSize = 12.sp)
         }
-        Text(s.price?.let { "${it.de(3)} €" } ?: "", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            s.price?.let { "${it.de(3)} €" } ?: "", color = if (cheapest) c.accent else c.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold,
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = TABULAR),
+        )
     }
 }

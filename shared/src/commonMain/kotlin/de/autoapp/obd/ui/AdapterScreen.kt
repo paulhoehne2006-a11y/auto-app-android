@@ -87,13 +87,12 @@ private fun ObdCard(title: String, trailing: @Composable () -> Unit = {}, conten
     val C = colors()
     Column(
         Modifier.fillMaxWidth()
-            .background(C.card, RoundedCornerShape(18.dp))
-            .border(1.dp, C.border, RoundedCornerShape(18.dp))
-            .padding(16.dp),
+            .glass()
+            .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(title, color = C.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             trailing()
         }
         content()
@@ -130,7 +129,7 @@ private fun ConnectionCard(state: ObdUiState, c: ObdController) {
                 Text("Verbindet sich von selbst, sobald das Auto an ist – auch wenn die App im Hintergrund ist.",
                     color = C.muted, fontSize = 13.sp)
             }
-            OutlinedButton(onClick = c::disconnect) { Text("Nicht mehr warten", color = C.text) }
+            PillButton("Nicht mehr warten", onClick = c::disconnect, primary = false)
         } else if (state.conn == ConnState.CONNECTED || state.conn == ConnState.CONNECTING) {
             Text(state.adapterLabel, color = C.text)
             if (state.elmVersion.isNotEmpty()) Text("${state.elmVersion} · ${state.protocol}", color = C.muted, fontSize = 13.sp)
@@ -145,25 +144,27 @@ private fun ConnectionCard(state: ObdUiState, c: ObdController) {
                     Text("Initialisiere ELM327 …", color = C.muted, fontSize = 13.sp)
                 }
             }
-            OutlinedButton(onClick = c::disconnect) { Text("Trennen", color = C.text) }
+            PillButton("Trennen", onClick = c::disconnect, primary = false)
         } else {
             Text(platformHint, color = C.muted, fontSize = 13.sp)
             @OptIn(ExperimentalLayoutApi::class)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 c.discovery?.let { d ->
-                    Button(onClick = { if (state.scanning) c.stopScan() else c.startScan() }) {
-                        Text(if (state.scanning) "Suche stoppen" else "${d.label} suchen")
-                    }
+                    PillButton(
+                        if (state.scanning) "Suche stoppen" else "${d.label} suchen",
+                        onClick = { if (state.scanning) c.stopScan() else c.startScan() },
+                        icon = AppIcons.Bluetooth,
+                    )
                 }
-                OutlinedButton(onClick = { showWifi = !showWifi }) { Text("WLAN-Adapter", color = C.text) }
-                OutlinedButton(onClick = c::connectDemo) { Text("Demo-Modus", color = C.text) }
+                PillButton("WLAN-Adapter", onClick = { showWifi = !showWifi }, primary = false)
+                PillButton("Demo-Modus", onClick = c::connectDemo, primary = false)
             }
             if (showWifi) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(host, { host = it }, label = { Text("IP") }, singleLine = true, modifier = Modifier.weight(1f))
                     OutlinedTextField(port, { port = it.filter(Char::isDigit) }, label = { Text("Port") }, singleLine = true, modifier = Modifier.width(100.dp))
                 }
-                Button(onClick = { c.connectWifi(host.trim(), port.toIntOrNull() ?: 35000) }) { Text("Verbinden") }
+                PillButton("Verbinden", onClick = { c.connectWifi(host.trim(), port.toIntOrNull() ?: 35000) })
             }
             if (state.scanning) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -176,7 +177,7 @@ private fun ConnectionCard(state: ObdUiState, c: ObdController) {
                 Row(
                     Modifier.fillMaxWidth()
                         .background(if (a.looksLikeObd) C.accent.copy(alpha = 0.10f) else Color.Transparent, RoundedCornerShape(12.dp))
-                        .border(1.dp, C.border, RoundedCornerShape(12.dp))
+                        .border(0.75.dp, C.border, RoundedCornerShape(12.dp))
                         .clickable { c.connect(a) }
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -198,9 +199,7 @@ private fun ConnectionCard(state: ObdUiState, c: ObdController) {
 private fun LiveCard(state: ObdUiState, c: ObdController) {
     val C = colors()
     ObdCard("Live-Werte", trailing = {
-        OutlinedButton(onClick = { if (state.polling) c.stopPolling() else c.startPolling() }) {
-            Text(if (state.polling) "Pause" else "Start", color = C.text)
-        }
+        PillButton(if (state.polling) "Pause" else "Start", onClick = { if (state.polling) c.stopPolling() else c.startPolling() }, primary = false)
     }) {
         @OptIn(ExperimentalLayoutApi::class)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 2) {
@@ -225,8 +224,8 @@ private fun Tile(label: String, value: String?, unit: String, supported: Boolean
     val C = colors()
     Column(
         modifier.widthIn(min = 140.dp)
-            .background(C.bg, RoundedCornerShape(14.dp))
-            .border(1.dp, C.border, RoundedCornerShape(14.dp))
+            .background(C.cardHigh, RoundedCornerShape(16.dp))
+            .border(0.75.dp, C.border, RoundedCornerShape(16.dp))
             .padding(12.dp)
     ) {
         Text(label, color = C.muted, fontSize = 12.sp)
@@ -245,8 +244,8 @@ private fun DiagnosisCard(state: ObdUiState, c: ObdController) {
     val C = colors()
     ObdCard("Diagnose") {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = c::readDtcs) { Text("Fehlercodes lesen") }
-            OutlinedButton(onClick = c::readVin) { Text("FIN lesen", color = C.text) }
+            PillButton("Fehlercodes lesen", onClick = c::readDtcs)
+            PillButton("FIN lesen", onClick = c::readVin, primary = false)
         }
         state.milOn?.let { Text(if (it) "Motorkontrollleuchte: AN" else "Motorkontrollleuchte: aus", color = if (it) C.warn else C.ok) }
         state.dtcs?.let { codes ->
@@ -277,7 +276,7 @@ private fun ConsoleCard(state: ObdUiState, c: ObdController) {
         if (state.conn == ConnState.CONNECTED) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(cmd, { cmd = it.uppercase() }, label = { Text("z. B. 22295A nach ATSH7E0") }, singleLine = true, modifier = Modifier.weight(1f))
-                Button(onClick = { if (cmd.isNotBlank()) c.sendRaw(cmd) }, colors = ButtonDefaults.buttonColors()) { Text("Senden") }
+                PillButton("Senden", onClick = { if (cmd.isNotBlank()) c.sendRaw(cmd) })
             }
         }
         val connected = state.conn == ConnState.CONNECTED
@@ -286,15 +285,13 @@ private fun ConsoleCard(state: ObdUiState, c: ObdController) {
             color = C.muted, fontSize = 12.sp,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { c.runVwScan() }, enabled = connected) { Text("Alle Kennungen suchen", fontSize = 12.sp) }
+            PillButton("Alle Kennungen suchen", onClick = { c.runVwScan() }, enabled = connected)
             VwTests.all.forEach { t ->
-                OutlinedButton(onClick = { c.runVwTest(t) }, enabled = connected) {
-                    Text(t.label, color = if (connected) C.text else C.muted, fontSize = 12.sp)
-                }
+                PillButton(t.label, onClick = { c.runVwTest(t) }, enabled = connected, primary = false)
             }
         }
         Column(
-            Modifier.fillMaxWidth().height(320.dp).background(C.bg, RoundedCornerShape(10.dp)).padding(8.dp)
+            Modifier.fillMaxWidth().height(320.dp).background(C.cardHigh, RoundedCornerShape(14.dp)).padding(8.dp)
                 .verticalScroll(rememberScrollState(), reverseScrolling = true)
         ) {
             if (state.log.isEmpty()) Text("Noch keine Kommunikation", color = C.muted, fontSize = 12.sp)
@@ -325,9 +322,9 @@ private fun CarAdapterCard(adapter: RememberedAdapter, state: ObdUiState, c: Obd
         @OptIn(ExperimentalLayoutApi::class)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (adapter.auto && (state.conn == ConnState.IDLE || state.conn == ConnState.ERROR)) {
-                Button(onClick = c::startAuto) { Text("Jetzt verbinden") }
+                PillButton("Jetzt verbinden", onClick = c::startAuto)
             }
-            OutlinedButton(onClick = c::forgetAdapter) { Text("Vergessen", color = C.text) }
+            PillButton("Vergessen", onClick = c::forgetAdapter, primary = false)
         }
     }
 }
