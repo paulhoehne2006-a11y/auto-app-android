@@ -270,7 +270,7 @@ private fun RpmBar(fraction: Float, color: Color) {
     Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(c.track)) {
         Box(
             Modifier.fillMaxWidth(fraction).height(10.dp).clip(RoundedCornerShape(5.dp))
-                .background(if (color == c.accent) Brush.horizontalGradient(listOf(c.fillStart, c.accent2)) else SolidColor(color))
+                .background(color)
         )
     }
 }

@@ -87,12 +87,12 @@ private fun ObdCard(title: String, trailing: @Composable () -> Unit = {}, conten
     val C = colors()
     Column(
         Modifier.fillMaxWidth()
-            .glass()
+            .cardSurface()
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = C.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+            Text(title, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             trailing()
         }
         content()

@@ -89,7 +89,7 @@ suspend fun AppStore.pickedFilesOf(kept: List<Attachment>, added: List<PickedFil
 fun DocumentAiBar(runner: DocumentAiRunner, hasFiles: Boolean, onRun: () -> Unit) {
     val c = colors()
     when {
-        runner.busy -> LoadingRow("Dokument wird gelesen …", c.glow)
+        runner.busy -> LoadingRow("Dokument wird gelesen …", c.accent)
         hasFiles && canRecognizeText -> Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

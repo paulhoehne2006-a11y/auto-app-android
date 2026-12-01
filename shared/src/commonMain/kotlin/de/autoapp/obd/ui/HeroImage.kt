@@ -65,18 +65,7 @@ fun HeroPicture(data: AppData, store: AppStore, modifier: Modifier = Modifier) {
         data.heroImage == "golf" ->
             Image(painterResource(Res.drawable.golf), "Golf 7", modifier.fillMaxSize(), alignment = Alignment.BottomCenter, contentScale = ContentScale.Fit)
         else -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            // Logo schwebt leicht über dem Drehteller und leuchtet
-            val c = colors()
-            val bob by breathing(-5f, 5f, 2600)
-            val shape = RoundedCornerShape(34.dp)
-            Image(
-                painterResource(Res.drawable.logo), "Logo",
-                Modifier.padding(bottom = 26.dp).size(128.dp)
-                    .graphicsLayer { translationY = bob.dp.toPx() }
-                    .glow(shape, c.glow, radius = 34.dp, alpha = { 0.75f }, offsetY = 10.dp)
-                    .clip(shape)
-                    .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.35f), Color.White.copy(alpha = 0.04f))), shape),
-            )
+            Image(painterResource(Res.drawable.logo), "Logo", Modifier.size(96.dp).clip(RoundedCornerShape(24.dp)))
         }
     }
 }

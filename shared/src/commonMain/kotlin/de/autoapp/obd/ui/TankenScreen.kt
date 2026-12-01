@@ -111,14 +111,14 @@ fun TankenScreen(data: AppData, locate: suspend () -> LocationResult) {
                 if (s.nearParking) Text("Ohne aktuellen Standort – gezeigt wird die Umgebung des Parkplatzes.", color = c.muted, fontSize = 12.sp)
                 sorted.firstOrNull { it.price != null }?.let { best ->
                     AppCard(
-                        Modifier.border(1.dp, Brush.linearGradient(listOf(c.accent.copy(alpha = 0.65f), c.accent2.copy(alpha = 0.15f))), CardShape),
+                        Modifier.border(0.75.dp, c.accent.copy(alpha = 0.28f), CardShape),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Label("Am günstigsten in 5 km", Modifier.weight(1f))
                             IconBadge(AppIcons.Fuel, size = 34.dp)
                         }
-                        BigValue(best.price!!.de(3), "€/l", color = c.accent, size = 44)
-                        Text("${best.name} · ${best.distKm.de(1)} km", color = c.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        BigValue(best.price!!.de(3), "€/l", size = 38)
+                        Text("${best.name} · ${best.distKm.de(1)} km", color = c.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     }
                 }
                 AppCard(spacing = 6.dp) {
@@ -152,10 +152,10 @@ private fun StationRow(s: FuelStation, rank: Int, cheapest: Boolean, onClick: ()
     ) {
         Box(
             Modifier.size(34.dp).clip(RoundedCornerShape(12.dp))
-                .background(if (cheapest) c.fillBrush else SolidColor(c.cardHigh)),
+                .background(if (cheapest) c.accentSoft else c.cardHigh),
             contentAlignment = Alignment.Center,
         ) {
-            Text("$rank", color = if (cheapest) c.onAccent else c.subtle, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+            Text("$rank", color = if (cheapest) c.accent else c.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -164,7 +164,7 @@ private fun StationRow(s: FuelStation, rank: Int, cheapest: Boolean, onClick: ()
             Text(sub.joinToString(" · "), color = if (s.open == false) c.warn else c.muted, fontSize = 12.sp)
         }
         Text(
-            s.price?.let { "${it.de(3)} €" } ?: "", color = if (cheapest) c.accent else c.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold,
+            s.price?.let { "${it.de(3)} €" } ?: "", color = if (cheapest) c.accent else c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
             style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = TABULAR),
         )
     }

@@ -78,48 +78,24 @@ fun LoadingRow(text: String, color: Color = colors().accent, modifier: Modifier 
     }
 }
 
-/** Ganzer Bildschirm beim Start: Logo schwebt und leuchtet, ein Verlaufs-Ring kreist darum. */
+/** Ganzer Bildschirm beim Start: Logo, darunter ein kleiner Ladekreis – ruhig wie ein Systemstart. */
 @Composable
 fun LoadingScreen(message: String = "Daten werden geladen") {
     val c = colors()
     var slow by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(8_000); slow = true }
-    val scale by breathing(0.95f, 1.04f, 1500)
-    val spin by looping(1400)
-    Box(
-        Modifier.fillMaxSize().background(c.bg).drawBehind {
-            drawCircle(
-                Brush.radialGradient(listOf(c.glow.copy(alpha = 0.35f), c.aurora2.copy(alpha = 0.10f), Color.Transparent), center, size.minDimension * 0.7f),
-                size.minDimension * 0.7f, center,
-            )
-        },
-        contentAlignment = Alignment.Center,
-    ) {
+    Box(Modifier.fillMaxSize().background(c.bg), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(150.dp)) {
-                    val w = 3.dp.toPx()
-                    drawCircle(c.track, radius = size.minDimension / 2 - w, style = Stroke(w))
-                    rotate(spin * 360f) {
-                        drawArc(
-                            Brush.sweepGradient(listOf(Color.Transparent, c.fillStart, c.accent2, Color.White)),
-                            0f, 300f, false, Offset(w, w), Size(size.width - 2 * w, size.height - 2 * w), style = Stroke(w, cap = StrokeCap.Round),
-                        )
-                    }
-                }
-                Image(
-                    painterResource(Res.drawable.logo), contentDescription = "Logo",
-                    modifier = Modifier.size(104.dp).graphicsLayer { scaleX = scale; scaleY = scale }
-                        .glow(RoundedCornerShape(28.dp), c.glow, radius = 30.dp, alpha = { 0.7f })
-                        .clip(RoundedCornerShape(28.dp)),
-                )
-            }
-            Spacer(Modifier.height(30.dp))
-            Text(message, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.2).sp)
-            Spacer(Modifier.height(12.dp))
-            LoadingDots(c.accent)
+            Image(
+                painterResource(Res.drawable.logo), contentDescription = "Logo",
+                modifier = Modifier.size(88.dp).clip(RoundedCornerShape(22.dp)),
+            )
+            Spacer(Modifier.height(28.dp))
+            LoadingSpinner(22.dp, c.accent, c.track, 2.5.dp)
+            Spacer(Modifier.height(14.dp))
+            Text(message, color = c.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             if (slow) {
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(14.dp))
                 Text("Dauert länger als sonst …", color = c.warn, fontSize = 12.sp)
             }
         }
@@ -136,7 +112,7 @@ fun ShimmerBox(modifier: Modifier = Modifier, shape: androidx.compose.ui.graphic
             val x = -size.width + 3 * size.width * t
             drawRect(
                 Brush.linearGradient(
-                    listOf(c.cardHigh, if (c.isDark) Color(0xFF2E3650) else Color(0xFFF7F8FC), c.cardHigh),
+                    listOf(c.cardHigh, c.cardHighest, c.cardHigh),
                     start = Offset(x, 0f), end = Offset(x + size.width, size.height),
                 ),
             )

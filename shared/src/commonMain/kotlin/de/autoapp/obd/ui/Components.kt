@@ -1,16 +1,11 @@
 package de.autoapp.obd.ui
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -46,9 +42,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,12 +57,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -77,52 +78,78 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /*
- * Gemeinsame Bausteine im Stil „Nachtfahrt“ (DocFlow-Linie):
- * Glas-Karten mit Lichtkante (Radius 24), Pillen-Knöpfe mit Verlauf und Leuchten,
- * Umschalter mit gleitender Pille, große Zahlen mit Verlauf.
- * Maße: Seitenrand 18 dp, Abstand zwischen Karten 14 dp, Knöpfe 48 dp hoch.
+ * Gemeinsame Bausteine im Stil von DocFlow: matte Karten mit Haarlinie (Radius 24), Pillen-Knöpfe,
+ * Icon-Plaketten, Abschnittsüberschriften in Indigo. Ein Akzent, keine Verläufe, kein Leuchten.
+ * Maße: Seitenrand 20 dp, Abstand zwischen Karten 12 dp, Knöpfe 46 dp hoch.
  */
 
-val ScreenPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 28.dp)
-val CardGap: Dp = 14.dp
-
-/** Platz, den die schwebende Leiste unten über dem Inhalt belegt (Seiten scrollen darunter durch). */
-val LocalBottomBarSpace = compositionLocalOf { 0.dp }
+val ScreenPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp)
+val CardGap: Dp = 12.dp
 
 val CardShape = RoundedCornerShape(24.dp)
 val PillShape = RoundedCornerShape(50)
 
-/** Glas-Fläche: matte Karte, oben eine feine Lichtkante, im Hellen ein weicher Schatten. */
+/** Matte Karte: Fläche, feine Haarlinie; im Hellen ein ganz leichter Schatten (wie DocFlows BentoSectionCard). */
 @Composable
-fun Modifier.glass(shape: Shape = CardShape, emphasized: Boolean = false): Modifier {
+fun Modifier.cardSurface(shape: Shape = CardShape, color: Color? = null): Modifier {
     val c = colors()
-    val edge = Brush.verticalGradient(listOf(c.highlight, c.border, c.border))
-    val fill = if (c.isDark) {
-        Brush.verticalGradient(listOf(c.card.copy(alpha = if (emphasized) 0.96f else 0.88f), c.card.copy(alpha = if (emphasized) 0.92f else 0.78f)))
-    } else {
-        Brush.verticalGradient(listOf(c.card, c.card))
-    }
-    val lifted = if (c.isDark) this else this.dropShadow(shape, Shadow(radius = 18.dp, color = Color(0xFF1E1B4B), alpha = 0.07f, offset = DpOffset(0.dp, 6.dp)))
-    return lifted.clip(shape).background(fill).border(0.75.dp, edge, shape)
+    val lifted = if (c.isDark) this else this.dropShadow(shape, Shadow(radius = 10.dp, color = Color(0xFF0F172A), alpha = 0.05f, offset = DpOffset(0.dp, 2.dp)))
+    return lifted.clip(shape).background(color ?: c.card).border(0.75.dp, c.border, shape)
 }
 
-/** Scrollbare Seite mit Standardabständen. Unten bleibt Platz für die schwebende Leiste. */
+/** Titel der Seite für die kleine Kopfzeile, die beim Scrollen erscheint (wie bei iOS). */
+@Stable
+class HeaderState {
+    var title by mutableStateOf<String?>(null)
+    var onBack by mutableStateOf<(() -> Unit)?>(null)
+}
+
+val LocalHeaderState = compositionLocalOf<HeaderState?> { null }
+
+/** Scrollbare Seite. Ist der große Titel hinausgescrollt, blendet oben eine kleine Kopfzeile ein. */
 @Composable
 fun ScreenColumn(content: @Composable ColumnScope.() -> Unit) {
     val counter = remember { AppearCounter() }
     val scroll = rememberScrollState()
-    val bottom = LocalBottomBarSpace.current
-    CompositionLocalProvider(LocalAppear provides counter, LocalScreenScroll provides scroll) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(scroll)
-                .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 28.dp + bottom),
-            verticalArrangement = Arrangement.spacedBy(CardGap),
-            content = content,
+    val header = remember { HeaderState() }
+    CompositionLocalProvider(LocalAppear provides counter, LocalScreenScroll provides scroll, LocalHeaderState provides header) {
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(scroll).padding(ScreenPadding),
+                verticalArrangement = Arrangement.spacedBy(CardGap),
+                content = content,
+            )
+            // nur beim Überschreiten der Schwelle neu aufbauen, nicht bei jedem Scroll-Bild
+            val threshold = with(LocalDensity.current) { 52.dp.toPx() }
+            val show by remember(threshold) { derivedStateOf { scroll.value > threshold } }
+            CompactHeader(header, show)
+        }
+    }
+}
+
+@Composable
+private fun CompactHeader(header: HeaderState, show: Boolean) {
+    val c = colors()
+    val title = header.title ?: return
+    val p by animateFloatAsState(if (show) 1f else 0f, tween(200), label = "kopfzeile")
+    if (p < 0.01f) return
+    Box(
+        Modifier.fillMaxWidth().height(52.dp)
+            .graphicsLayer { alpha = p }
+            .background(c.bg)
+            .drawBehind { drawRect(c.border, Offset(0f, size.height - 0.75.dp.toPx()), size.copy(height = 0.75.dp.toPx())) },
+    ) {
+        header.onBack?.let { back ->
+            IconCircleButton(AppIcons.Back, "Zurück", back, Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
+        }
+        Text(
+            title, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.Center).padding(horizontal = 64.dp).graphicsLayer { translationY = (1f - p) * 6.dp.toPx() },
         )
     }
 }
 
-/** Seitentitel „Verbrauch“ mit Untertitel und optionalem Element rechts. */
+/** Seitentitel wie DocFlows Kopfzeile: fetter Titel, Untertitel, optional Zurück und ein Element rechts. */
 @Composable
 fun ScreenHeader(
     title: String,
@@ -132,45 +159,43 @@ fun ScreenHeader(
 ) {
     val c = colors()
     if (onBack != null) RegisterBack(onBack)
-    Row(Modifier.fillMaxWidth().appear().padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    val header = LocalHeaderState.current
+    SideEffect { header?.title = title; header?.onBack = onBack }
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) {
             IconCircleButton(AppIcons.Back, "Zurück", onBack)
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            // Hauptseiten: großer, fetter Titel; Unterseiten (mit Zurück) etwas kleiner
-            if (onBack == null) {
-                Text(title, color = c.text, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.1).sp)
-            } else {
-                Text(title, color = c.text, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp)
-            }
-            if (subtitle != null) Text(subtitle, color = c.muted, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                title, color = c.text, fontSize = if (onBack == null) 28.sp else 22.sp, lineHeight = if (onBack == null) 34.sp else 28.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = if (onBack == null) (-0.6).sp else (-0.3).sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) Text(subtitle, color = c.muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2)
         }
         trailing()
     }
 }
 
-/** Abschnittsüberschrift in Indigo (wie bei DocFlow), optional mit kleiner Aktion rechts. */
+/** Abschnittsüberschrift in Indigo wie bei DocFlow, optional mit kleiner Aktion rechts. */
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
     val c = colors()
-    Row(modifier.fillMaxWidth().padding(start = 4.dp, end = 2.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text.uppercase(), color = c.accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.3.sp,
-            modifier = Modifier.weight(1f),
-        )
+    Row(modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp, modifier = Modifier.weight(1f))
         if (action != null && onAction != null) {
-            val press = rememberPress(0.92f)
+            val press = rememberPress(0.94f)
             Text(
-                action, color = c.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.then(press.scaleModifier).clip(PillShape).background(c.accentSoft.copy(alpha = 0.7f))
+                action, color = c.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.then(press.scaleModifier).clip(PillShape).background(c.accentSoft.copy(alpha = 0.65f))
                     .then(press.clickModifier(onClick = onAction)).padding(horizontal = 10.dp, vertical = 4.dp),
             )
         }
     }
 }
 
-/** Karte: Glas mit Lichtkante, Radius 24. Antippbare Karten geben federnd nach. */
+/** Karte: matt mit Haarlinie, Radius 24. Antippbare Karten geben beim Drücken leicht nach. */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
@@ -179,12 +204,12 @@ fun AppCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val press = rememberPress(0.975f)
+    val press = rememberPress(0.98f)
     Column(
         modifier.appear()
             .then(if (onClick != null) press.scaleModifier else Modifier)
             .fillMaxWidth()
-            .glass()
+            .cardSurface()
             .then(if (onClick != null) press.clickModifier(onClick = onClick) else Modifier)
             .padding(padding),
         verticalArrangement = Arrangement.spacedBy(spacing),
@@ -192,7 +217,7 @@ fun AppCard(
     )
 }
 
-/** Pillen-Knopf 48 dp: primary = Indigo-Violett-Verlauf mit Leuchten, sonst Glas. */
+/** Pillen-Knopf (DocFlows ActionPill): primary = Indigo gefüllt, sonst matte Fläche mit Haarlinie. */
 @Composable
 fun PillButton(
     text: String,
@@ -203,40 +228,35 @@ fun PillButton(
     icon: ImageVector? = null,
 ) {
     val c = colors()
-    val press = rememberPress(0.94f)
+    val press = rememberPress(0.95f)
     val fg = if (primary) c.onAccent else c.text
     Row(
-        modifier.then(press.scaleModifier).height(48.dp)
-            .then(
-                if (primary && enabled) Modifier.glow(PillShape, c.fillEnd, radius = 16.dp, alpha = { (if (c.isDark) 0.38f else 0.30f) + press.amount * 0.35f })
-                else Modifier
-            )
+        modifier.then(press.scaleModifier).heightIn(min = 46.dp)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
             .clip(PillShape)
-            .then(
-                if (primary) Modifier.background(c.fillBrush, alpha = if (enabled) 1f else 0.4f)
-                else Modifier.background(c.cardHigh.copy(alpha = if (enabled) 1f else 0.5f)).border(0.75.dp, c.border, PillShape)
-            )
+            .then(if (primary) Modifier.background(c.accent) else Modifier.background(c.cardHigh).border(0.75.dp, c.border, PillShape))
             .then(press.clickModifier(enabled = enabled, onClick = onClick))
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) {
-            Icon(icon, null, tint = if (primary) fg else c.accent, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
+            Icon(icon, null, tint = if (primary) fg else c.accent, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(7.dp))
         }
-        Text(text, color = if (enabled) fg else fg.copy(alpha = 0.5f), fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, letterSpacing = 0.1.sp)
+        Text(text, color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
-/** Runder Icon-Knopf 44 dp aus Glas (Einstellungen, Zurück). */
+/** Runder Icon-Knopf 40 dp (DocFlows IconButton). */
 @Composable
 fun IconCircleButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = colors()
-    val press = rememberPress(0.86f)
+    val press = rememberPress(0.88f)
     Box(
-        modifier.then(press.scaleModifier).size(44.dp)
-            .glass(CircleShape, emphasized = true)
+        modifier.then(press.scaleModifier).size(40.dp)
+            .clip(CircleShape)
+            .background(c.cardHigh)
             .then(press.clickModifier(onClick = onClick)),
         contentAlignment = Alignment.Center,
     ) {
@@ -244,14 +264,12 @@ fun IconCircleButton(icon: ImageVector, contentDescription: String, onClick: () 
     }
 }
 
-/** Plakette mit Symbol (40 dp, Akzent zart hinterlegt) – wie DocFlows Icon-Badge. */
+/** Plakette mit Symbol (DocFlows IconBadge): 40 dp, Radius 14, Akzent zart hinterlegt. */
 @Composable
 fun IconBadge(icon: ImageVector, modifier: Modifier = Modifier, tint: Color = colors().accent, size: Dp = 40.dp) {
     val c = colors()
     Box(
-        modifier.size(size).clip(RoundedCornerShape(size * 0.35f))
-            .background(Brush.linearGradient(listOf(tint.copy(alpha = if (c.isDark) 0.22f else 0.14f), tint.copy(alpha = if (c.isDark) 0.08f else 0.06f))))
-            .border(0.75.dp, tint.copy(alpha = 0.22f), RoundedCornerShape(size * 0.35f)),
+        modifier.size(size).clip(RoundedCornerShape(size * 0.35f)).background(tint.copy(alpha = if (c.isDark) 0.14f else 0.10f)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, null, tint = tint, modifier = Modifier.size(size * 0.5f))
@@ -261,33 +279,27 @@ fun IconBadge(icon: ImageVector, modifier: Modifier = Modifier, tint: Color = co
 /** Überschrift einer Karte („Erinnerungen“, „Serviceheft“). */
 @Composable
 fun CardTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text, color = colors().text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.2).sp, modifier = modifier)
+    Text(text, color = colors().text, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, modifier = modifier)
 }
 
 /** Kleine graue Überschrift über einem Wert („Kilometerstand“). */
 @Composable
 fun Label(text: String, modifier: Modifier = Modifier) {
-    Text(text, color = colors().muted, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp, modifier = modifier)
+    Text(text, color = colors().muted, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, modifier = modifier)
 }
 
-/** Großer Wert mit kleiner Einheit: „128.450 km“ – kräftig, mit feinem Verlauf, Ziffern gleich breit. */
+/** Großer Wert mit kleiner Einheit: „128.450 km“. Ändert sich der Wert, rollen die Ziffern um. */
 @Composable
-fun BigValue(value: String, unit: String?, color: Color = colors().text, size: Int = 34) {
+fun BigValue(value: String, unit: String?, color: Color = colors().text, size: Int = 32) {
     val c = colors()
-    val brush = when (color) {
-        c.text -> c.heroTextBrush
-        c.accent -> c.accentBrush
-        else -> null
-    }
     val style = TextStyle(
         fontSize = size.sp, lineHeight = (size + 6).sp, fontWeight = FontWeight.Bold,
-        letterSpacing = (-size * 0.035).sp, fontFeatureSettings = TABULAR,
+        letterSpacing = (-size * 0.025).sp, fontFeatureSettings = TABULAR,
     )
     Row(verticalAlignment = Alignment.Bottom) {
-        if (brush != null) Text(value, style = style.copy(brush = brush), maxLines = 1)
-        else Text(value, color = color, style = style, maxLines = 1)
+        RollingText(value, style, color)
         if (unit != null) {
-            Text(" $unit", color = c.muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = (size * 0.16f).dp))
+            Text(" $unit", color = c.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = (size * 0.17f).dp))
         }
     }
 }
@@ -297,38 +309,34 @@ fun BigValue(value: String, unit: String?, color: Color = colors().text, size: I
 fun StatTile(label: String, value: String, unit: String, modifier: Modifier = Modifier) {
     val c = colors()
     Column(
-        modifier.appear().glass(RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        modifier.appear().cardSurface(RoundedCornerShape(20.dp)).padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(label.uppercase(), color = c.muted, fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.9.sp, maxLines = 1)
-        Text(
-            value, style = TextStyle(brush = c.heroTextBrush, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp, fontFeatureSettings = TABULAR),
-            maxLines = 1,
-        )
-        Text(unit, color = c.muted, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = c.muted, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        RollingText(value, TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, fontFeatureSettings = TABULAR), c.text)
+        Text(unit, color = c.muted, fontSize = 11.sp, lineHeight = 15.sp)
     }
 }
 
-/** Umschalter wie „3 Monate | 6 Monate | 12 Monate“ – die Verlaufs-Pille gleitet federnd zur Auswahl. */
+/** Umschalter wie „3 Monate | 6 Monate | 12 Monate“: die gewählte Pille gleitet federnd mit. */
 @Composable
 fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val c = colors()
     val haptics = LocalHapticFeedback.current
     BoxWithConstraints(
-        modifier.fillMaxWidth().appear().height(46.dp).glass(PillShape).padding(4.dp),
+        modifier.fillMaxWidth().height(42.dp).clip(PillShape).background(c.cardHigh).border(0.75.dp, c.border, PillShape).padding(3.dp),
     ) {
         val n = options.size.coerceAtLeast(1)
         val itemWidth = maxWidth / n
-        val x by animateDpAsState(itemWidth * selected.coerceIn(0, n - 1), spring(dampingRatio = 0.72f, stiffness = 420f), label = "segment")
+        val x by animateDpAsState(itemWidth * selected.coerceIn(0, n - 1), spring(dampingRatio = 0.85f, stiffness = 500f), label = "segment")
         Box(
             Modifier.offset(x = x).width(itemWidth).fillMaxHeight()
-                .glow(PillShape, c.fillEnd, radius = 12.dp, alpha = { if (c.isDark) 0.35f else 0.22f }, offsetY = 3.dp)
-                .clip(PillShape).background(c.fillBrush)
+                .clip(PillShape).background(c.segmentOn).border(0.75.dp, c.accent.copy(alpha = 0.28f), PillShape)
         )
         Row(Modifier.fillMaxWidth().fillMaxHeight()) {
             options.forEachIndexed { i, label ->
                 val on = i == selected
-                val color by animateColorAsState(if (on) c.onAccent else c.muted, tween(220), label = "segmentText")
+                val color by animateColorAsState(if (on) (if (c.isDark) c.onAccentSoft else c.accent) else c.muted, tween(180), label = "segmentText")
                 Box(
                     Modifier.weight(1f).fillMaxHeight().clip(PillShape)
                         .clickable(interactionSource = null, indication = null, role = Role.Tab) {
@@ -337,36 +345,26 @@ fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Un
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(label, color = color, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
+                    Text(label, color = color, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
                 }
             }
         }
     }
 }
 
-/** Fortschrittsbalken 8 dp mit Verlauf und leuchtender Spitze (Tank). */
+/** Fortschrittsbalken 6 dp (Tank, Kosten). Füllt sich beim Anzeigen und gleitet bei Änderungen. */
 @Composable
 fun ProgressBar(fraction: Float, modifier: Modifier = Modifier, color: Color = colors().accent) {
     val c = colors()
-    // Füllt sich beim Anzeigen und gleitet bei Änderungen
     val shown = remember { Animatable(0f) }
-    LaunchedEffect(fraction) { shown.animateTo(fraction.coerceIn(0f, 1f), tween(1400, easing = Motion.ExpoOut)) }
-    val brush = if (color == c.accent) Brush.horizontalGradient(listOf(c.fillStart, c.accent2)) else Brush.horizontalGradient(listOf(color.copy(alpha = 0.75f), color))
-    val head = if (color == c.accent) c.accent2 else color
+    LaunchedEffect(fraction) { shown.animateTo(fraction.coerceIn(0f, 1f), tween(700, easing = Motion.Decelerate)) }
     Box(
-        modifier.fillMaxWidth().height(8.dp)
-            .drawBehind {
-                val r = CornerRadius(size.height / 2, size.height / 2)
-                drawRoundRect(c.track, cornerRadius = r)
-                val w = size.width * shown.value
-                if (w <= 0f) return@drawBehind
-                drawRoundRect(brush, size = size.copy(width = w), cornerRadius = r)
-                // Leuchten an der Spitze
-                drawCircle(
-                    Brush.radialGradient(listOf(head.copy(alpha = 0.55f), Color.Transparent), center = Offset(w - size.height / 2, size.height / 2), radius = size.height * 2.2f),
-                    radius = size.height * 2.2f, center = Offset(w - size.height / 2, size.height / 2),
-                )
-            }
+        modifier.fillMaxWidth().height(6.dp).drawBehind {
+            val r = CornerRadius(size.height / 2, size.height / 2)
+            drawRoundRect(c.track, cornerRadius = r)
+            val w = size.width * shown.value
+            if (w > 0f) drawRoundRect(color, size = size.copy(width = w), cornerRadius = r)
+        }
     )
 }
 
@@ -384,17 +382,17 @@ fun ListRow(
     val c = colors()
     val press = rememberPress(0.98f)
     Row(
-        modifier.fillMaxWidth().heightIn(min = 54.dp)
+        modifier.fillMaxWidth().heightIn(min = 52.dp)
             .then(if (onClick != null) press.scaleModifier.then(press.clickModifier(onClick = onClick)) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, color = c.text, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, color = c.muted, fontSize = 13.sp, lineHeight = 17.sp)
+            Text(title, color = c.text, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, color = c.muted, fontSize = 12.sp, lineHeight = 17.sp)
         }
         if (trailingText != null) {
-            Text(trailingText, color = trailingColor, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, style = TextStyle(fontFeatureSettings = TABULAR))
+            Text(trailingText, color = trailingColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, style = TextStyle(fontFeatureSettings = TABULAR))
         }
         trailing()
     }
@@ -404,30 +402,25 @@ fun ListRow(
 @Composable
 fun CardDivider() = Box(Modifier.fillMaxWidth().height(0.75.dp).background(colors().border))
 
-/** Status-Pille mit leuchtendem Punkt („Keine Fehler“, „Batterie 12,6 V“). */
+/** Status-Pille mit Punkt („Keine Fehler“, „Batterie 12,6 V“). */
 @Composable
 fun StatusChip(text: String, dot: Color, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, pulse: Boolean = false) {
     val c = colors()
-    val press = rememberPress(0.94f)
+    val press = rememberPress(0.95f)
     Row(
-        modifier.appear().then(press.scaleModifier).height(44.dp).glass(PillShape)
+        modifier.appear().then(press.scaleModifier).height(42.dp).cardSurface(PillShape)
             .then(if (onClick != null) press.clickModifier(onClick = onClick) else Modifier)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         PulseDot(dot, pulse)
-        Spacer(Modifier.width(10.dp))
-        // Neuer Text rollt herein
-        AnimatedContent(
-            text,
-            transitionSpec = { (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut()) },
-            label = "chip",
-        ) { Text(it, color = c.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+        Spacer(Modifier.width(8.dp))
+        Text(text, color = c.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
-/** Eingabefeld im App-Stil. */
+/** Eingabefeld (DocFlows Textfeld: matte Fläche, Haarlinie, Indigo im Fokus). */
 @Composable
 fun AppTextField(
     value: String,
@@ -472,18 +465,17 @@ fun FormDialog(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = colors()
-    // Dialog springt federnd auf
-    val pop = remember { Animatable(0.9f) }
-    LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 500f)) }
+    // springt leicht auf, wie ein iOS-Dialog
+    val pop = remember { Animatable(0.94f) }
+    LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 600f)) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }
-            .border(0.75.dp, Brush.verticalGradient(listOf(c.highlight, c.border)), RoundedCornerShape(28.dp)),
-        shape = RoundedCornerShape(28.dp),
-        containerColor = c.card,
+        modifier = Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }.border(0.75.dp, c.border, RoundedCornerShape(24.dp)),
+        shape = RoundedCornerShape(24.dp),
+        containerColor = if (c.isDark) c.cardHigh else c.card,
         titleContentColor = c.text,
         textContentColor = c.text,
-        title = { Text(title, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp) },
+        title = { Text(title, fontWeight = FontWeight.Bold, fontSize = 20.sp, letterSpacing = (-0.25).sp) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 content()
@@ -506,30 +498,25 @@ fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boo
             checked = checked,
             onCheckedChange = toggle,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White, checkedTrackColor = c.fillStart, checkedBorderColor = c.fillStart,
+                checkedThumbColor = c.onAccent, checkedTrackColor = c.accent, checkedBorderColor = c.accent,
                 uncheckedThumbColor = c.muted, uncheckedTrackColor = c.cardHigh, uncheckedBorderColor = c.border,
             ),
         )
     }
 }
 
-/** Leerer Zustand / Fehler: Symbol im leuchtenden Kreis, Titel, Text, optional ein Knopf (wie bei DocFlow). */
+/** Leerer Zustand (DocFlows EmptyStateCard): Symbol im Kreis, Titel, Text, optional ein Knopf. */
 @Composable
 fun EmptyState(icon: ImageVector, title: String, text: String, action: String? = null, onAction: (() -> Unit)? = null) {
     val c = colors()
-    val bob by breathing(-3f, 3f, 2400)
     AppCard(padding = PaddingValues(horizontal = 24.dp, vertical = 30.dp)) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(
-                Modifier.size(64.dp).graphicsLayer { translationY = bob.dp.toPx() }
-                    .glow(CircleShape, c.glow, radius = 22.dp, alpha = { 0.5f }, offsetY = 4.dp)
-                    .clip(CircleShape).background(Brush.linearGradient(listOf(c.accentSoft, c.card)))
-                    .border(0.75.dp, c.accent.copy(alpha = 0.35f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) { Icon(icon, null, tint = c.accent, modifier = Modifier.size(28.dp)) }
-            Spacer(Modifier.height(4.dp))
-            Text(title, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
-            Text(text, color = c.muted, fontSize = 13.sp, lineHeight = 19.sp, textAlign = TextAlign.Center)
+            Box(Modifier.size(56.dp).clip(CircleShape).background(c.accentSoft), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = c.accent, modifier = Modifier.size(26.dp))
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(title, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text(text, color = c.muted, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
             if (action != null && onAction != null) {
                 Spacer(Modifier.height(6.dp))
                 PillButton(action, onClick = onAction, icon = AppIcons.Refresh)
@@ -538,17 +525,17 @@ fun EmptyState(icon: ImageVector, title: String, text: String, action: String? =
     }
 }
 
-/** Hinweis „Beispielwerte“ in Warnfarbe. */
+/** Hinweis „Beispielwerte“ (DocFlows „ausstehend“-Farben). */
 @Composable
 fun SampleHint(text: String = "Beispielwerte – in den Einstellungen entfernbar") {
     val c = colors()
     Row(
-        Modifier.fillMaxWidth().appear().clip(RoundedCornerShape(16.dp)).background(c.warn.copy(alpha = 0.10f))
-            .border(0.75.dp, c.warn.copy(alpha = 0.25f), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().appear().clip(RoundedCornerShape(16.dp)).background(c.warn.copy(alpha = if (c.isDark) 0.08f else 0.07f))
+            .border(0.75.dp, c.warn.copy(alpha = 0.22f), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(AppIcons.Warning, null, tint = c.warn, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(8.dp))
-        Text(text, color = c.warn, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = c.warn, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
     }
 }

@@ -104,15 +104,15 @@ fun VerbrauchScreen(data: AppData, store: AppStore) {
             Column {
                 Text(
                     buildAnnotatedString {
-                        append(animatedDouble(avg)?.de(1) ?: "–")
+                        append(avg?.de(1) ?: "–")
                         append(" ")
                         withStyle(SpanStyle(fontSize = 14.sp, color = c.muted, fontWeight = FontWeight.SemiBold)) {
                             append("l/100 km im Schnitt")
                         }
                     },
-                    color = c.accent,
-                    fontSize = 40.sp,
-                    lineHeight = 46.sp,
+                    color = c.text,
+                    fontSize = 36.sp,
+                    lineHeight = 42.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.5).sp,
                 )
@@ -229,10 +229,10 @@ private fun BarChart(months: List<MonthStat>, showValues: Boolean) {
     ) {
         months.forEachIndexed { i, m ->
             val v = values[i]
-            val grow by revealProgress(delayMs = 120L + i * 55L, durationMs = 1100, key = n)
+            val grow by revealProgress(delayMs = 60L + i * 30L, durationMs = 650, key = n)
             val barHeight = if (v != null) (v / scaleMax * 124).coerceIn(4.0, 124.0).dp else 6.dp
             val last = i == n - 1
-            val shape = RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
+            val shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 3.dp, bottomEnd = 3.dp)
             Column(
                 Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -241,8 +241,8 @@ private fun BarChart(months: List<MonthStat>, showValues: Boolean) {
                 if (showValues) {
                     Text(
                         v?.de(1) ?: "–", color = if (last) c.text else c.subtle, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1,
-                        fontWeight = if (last) FontWeight.ExtraBold else FontWeight.SemiBold,
-                        modifier = Modifier.graphicsLayer { alpha = grow; translationY = (1f - grow) * 10.dp.toPx() },
+                        fontWeight = if (last) FontWeight.Bold else FontWeight.Medium,
+                        modifier = Modifier.graphicsLayer { alpha = grow },
                     )
                 }
                 Box(
@@ -251,31 +251,28 @@ private fun BarChart(months: List<MonthStat>, showValues: Boolean) {
                             scaleY = grow
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
                         }
-                        .then(if (last && v != null) Modifier.glow(shape, c.accent2, radius = 14.dp, alpha = { 0.55f * grow }, offsetY = 2.dp) else Modifier)
                         .clip(shape)
                         .background(
                             when {
-                                v == null -> SolidColor(c.track)
-                                last -> Brush.verticalGradient(listOf(c.accent2, c.fillStart))
-                                else -> Brush.verticalGradient(listOf(c.barDim, c.barDim.copy(alpha = 0.35f)))
+                                v == null -> c.track
+                                last -> c.accent
+                                else -> c.barDim
                             },
                         ),
                 )
-                Text(m.label, color = if (last) c.accent else c.muted, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, fontWeight = if (last) FontWeight.Bold else FontWeight.Medium)
+                Text(m.label, color = if (last) c.accent else c.muted, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, fontWeight = if (last) FontWeight.SemiBold else FontWeight.Medium)
             }
         }
     }
 }
 
-/** Liniendiagramm der Monatskosten: weiche Kurve mit Verlauf, zeichnet sich beim Öffnen von links nach rechts. */
+/** Liniendiagramm der Monatskosten: weiche Kurve, zeichnet sich beim Öffnen einmal von links nach rechts. */
 @Composable
 private fun CostLine(costs: List<Double>) {
     val c = colors()
     val grid = c.border
-    val draw by revealProgress(delayMs = 250, durationMs = 1500, key = costs.size)
-    val lineBrush = Brush.horizontalGradient(listOf(c.fillStart, c.accent2))
-    val area = c.accent
-    val head = c.accent2
+    val draw by revealProgress(delayMs = 150, durationMs = 900, key = costs.size)
+    val line = c.accent
     Canvas(Modifier.fillMaxWidth().height(96.dp)) {
         val w = size.width
         val h = size.height
@@ -309,16 +306,14 @@ private fun CostLine(costs: List<Double>) {
         }
         val visible = pad + (w - 2 * pad) * draw
         clipRect(right = visible + 2.dp.toPx()) {
-            drawPath(fill, Brush.verticalGradient(listOf(area.copy(alpha = 0.32f), area.copy(alpha = 0f))))
-            drawPath(path, lineBrush, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(fill, Brush.verticalGradient(listOf(line.copy(alpha = 0.14f), line.copy(alpha = 0f))))
+            drawPath(path, line, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
-        // Punkte erscheinen, sobald die Linie sie erreicht; der letzte leuchtet
-        pts.forEachIndexed { i, p ->
-            if (p.x > visible) return@forEachIndexed
-            val last = i == pts.lastIndex
-            if (last) drawCircle(Brush.radialGradient(listOf(head.copy(alpha = 0.6f), Color.Transparent), p, 14.dp.toPx()), 14.dp.toPx(), p)
-            drawCircle(c.card, (if (last) 5.5f else 3.5f).dp.toPx(), p)
-            drawCircle(if (last) head else c.accent, (if (last) 3.5f else 2f).dp.toPx(), p)
+        // letzter Monat als Punkt
+        val p = pts.last()
+        if (p.x <= visible) {
+            drawCircle(c.card, 5.dp.toPx(), p)
+            drawCircle(line, 3.5.dp.toPx(), p)
         }
     }
 }

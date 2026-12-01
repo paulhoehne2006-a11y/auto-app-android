@@ -1,6 +1,6 @@
 # Ideen für später
 
-Gesammelt beim Umbau auf das Design „Nachtfahrt“. Nichts davon ist umgesetzt. Grob sortiert nach Aufwand und Nutzen.
+Gesammelt beim Umbau auf das DocFlow-Design. Nichts davon ist umgesetzt. Grob sortiert nach Aufwand und Nutzen.
 
 ## Schnell machbar, großer Effekt
 
@@ -30,14 +30,13 @@ Gesammelt beim Umbau auf das Design „Nachtfahrt“. Nichts davon ist umgesetzt
 | --- | --- | --- |
 | **Live Activity / Dynamic Island** (iPhone) | Laufende Fahrt, „Rußfilter reinigt – nicht abstellen“, Parkzeit direkt auf dem Sperrbildschirm | Braucht Swift-Code neben Compose, wie das bestehende Widget |
 | **Widgets im neuen Look** | Reichweiten-Ring und Parkplatz auf dem Homescreen | Widget gibt es schon, nur das Aussehen ändern |
-| **Mehrere Autos (Garage)** | Auf der Startseite zwischen Autos wischen, jedes mit eigenem Bild auf dem Drehteller | Datenmodell muss pro Auto getrennt werden |
+| **Mehrere Autos (Garage)** | Auf der Startseite zwischen Autos wischen, jedes mit eigenem Bild | Datenmodell muss pro Auto getrennt werden |
 | **Apple Watch** | Reichweite und Parkplatz am Handgelenk | Eigenes Ziel im Xcode-Projekt |
 | **Siri / Kurzbefehle** | „Wo steht mein Auto?“, „Wie weit komme ich noch?“ | App Intents in Swift |
 
 ## Design – nächste Ausbaustufe
 
-- **Echter Glas-Blur** hinter der Leiste unten und hinter Dialogen (z. B. mit der Bibliothek *Haze*), statt nur halbdurchsichtig
-- **Drehteller zum Anfassen:** eigenes Auto aus mehreren Winkeln, per Wischen drehen
 - **Gemeinsame Übergänge:** Karte auf der Startseite verwandelt sich beim Antippen in die Detailseite
-- **Ziehen zum Aktualisieren** mit kleiner Tacho-Animation
-- **App-Icon** im neuen Indigo-Violett-Look
+- **Ziehen zum Aktualisieren** auf der Startseite (liest den Adapter neu)
+- **Mehr Autobilder:** eigenes Auto freistellen lassen und als Bild oben nutzen (gibt es schon als „Eigenes“, könnte geführter sein)
+- **App-Icon** im ruhigen Anthrazit-Indigo-Look von DocFlow
