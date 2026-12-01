@@ -11,7 +11,15 @@ plugins {
 
 // Android nur, wenn settings.gradle.kts das androidApp-Modul eingebunden hat (SDK vorhanden).
 val withAndroid = rootProject.findProject(":androidApp") != null
-if (withAndroid) apply(from = "android.gradle.kts")
+// AGP 9.x: Plugin "com.android.kotlin.multiplatform.library", DSL: kotlin { android { ... } }
+if (withAndroid) {
+    apply(plugin = "com.android.kotlin.multiplatform.library")
+    kotlin.extensions.configure<com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget>("android") {
+        namespace = "de.autoapp.obd.shared"
+        compileSdk = 36
+        minSdk = 26
+    }
+}
 
 // Konto & Sync: Supabase-Zugang aus supabase.properties (nicht im Repo, Vorlage: supabase.properties.example).
 // Fehlt die Datei, baut die App trotzdem – der Konto-Bereich zeigt dann „nicht eingerichtet“.
@@ -118,7 +126,7 @@ compose.desktop {
             // Msi/Exe muss auf einem Windows-PC gebaut werden, Dmg auf dem Mac.
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg)
             packageName = "AutoApp OBD"
-            packageVersion = "1.3.0"
+            packageVersion = "1.3.1"
             macOS { iconFile.set(project.file("icons/AutoApp.icns")) }
             windows {
                 iconFile.set(project.file("icons/AutoApp.ico"))

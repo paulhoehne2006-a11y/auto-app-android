@@ -5,6 +5,7 @@ import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsBytes
@@ -33,6 +34,8 @@ data class Session(
     val userId: String,
     val email: String,
     val expiresAt: Long,
+    /** Benutzername (user_metadata.display_name), leer = keiner. */
+    val name: String = "",
 )
 
 /** Fehler mit deutscher Meldung für die Oberfläche. */
@@ -60,7 +63,13 @@ class SupabaseApi(baseUrl: String, private val apiKey: String) {
     }
 
     @Serializable
-    private data class AuthUser(val id: String, val email: String? = null)
+    private data class AuthUser(
+        val id: String,
+        val email: String? = null,
+        @SerialName("user_metadata") val meta: JsonObject? = null,
+    ) {
+        val name: String get() = meta?.get("display_name")?.jsonPrimitive?.content ?: ""
+    }
 
     @Serializable
     private data class AuthResponse(
@@ -94,6 +103,61 @@ class SupabaseApi(baseUrl: String, private val apiKey: String) {
         runCatching { http.post("$base/auth/v1/logout") { authHeaders(s) } }
     }
 
+    /** Benutzernamen ändern (wird im Konto gespeichert, auf allen Geräten gleich). Liefert den gespeicherten Namen. */
+    suspend fun setName(s: Session, name: String): String =
+        updateUser(s, buildJsonObject { put("data", buildJsonObject { put("display_name", name.trim()) }) }).name
+
+    /** Neues Passwort für das angemeldete Konto. */
+    suspend fun setPassword(s: Session, password: String) {
+        updateUser(s, buildJsonObject { put("password", password) })
+    }
+
+    private suspend fun updateUser(s: Session, body: JsonObject): AuthUser {
+        val r = http.put("$base/auth/v1/user") {
+            authHeaders(s); contentType(ContentType.Application.Json); setBody(body.toString())
+        }
+        val text = r.bodyAsText()
+        if (r.status.value !in 200..299) throw SyncException(authError(text, r.status.value))
+        return json.decodeFromString(AuthUser.serializer(), text)
+    }
+
+    /** Passwort vergessen: Supabase schickt eine E-Mail mit Code (Vorlage siehe README). */
+    suspend fun sendPasswordReset(email: String) {
+        val r = http.post("$base/auth/v1/recover") {
+            header("apikey", apiKey)
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { put("email", email.trim()) }.toString())
+        }
+        if (r.status.value !in 200..299) throw SyncException(authError(r.bodyAsText(), r.status.value))
+    }
+
+    /** Code aus der E-Mail prüfen – meldet an, danach [setPassword]. */
+    suspend fun verifyPasswordReset(email: String, code: String): Session {
+        val r = http.post("$base/auth/v1/verify") {
+            header("apikey", apiKey)
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { put("type", "recovery"); put("email", email.trim()); put("token", code.trim()) }.toString())
+        }
+        val text = r.bodyAsText()
+        if (r.status.value !in 200..299) throw SyncException(authError(text, r.status.value))
+        return toSession(json.decodeFromString(AuthResponse.serializer(), text), email)
+    }
+
+    /**
+     * Konto dauerhaft löschen: erst alle Belege im Speicher, dann per Datenbankfunktion Stand und Konto
+     * (docs/supabase-setup.sql, Abschnitt 3).
+     */
+    suspend fun deleteAccount(s: Session) {
+        deleteFiles(s, listFiles(s))
+        val r = http.post("$base/rest/v1/rpc/delete_own_account") {
+            authHeaders(s); contentType(ContentType.Application.Json); setBody("{}")
+        }
+        if (r.status.value == 404 || r.bodyAsText().contains("PGRST202")) {
+            throw SyncException("Löschen ist auf dem Server noch nicht eingerichtet. Bitte docs/supabase-setup.sql (neueste Fassung) in Supabase ausführen.")
+        }
+        check(r, "Konto löschen")
+    }
+
     private suspend fun token(grant: String, body: String, email: String): Session {
         val r = http.post("$base/auth/v1/token?grant_type=$grant") {
             header("apikey", apiKey)
@@ -111,6 +175,7 @@ class SupabaseApi(baseUrl: String, private val apiKey: String) {
         userId = a.user?.id ?: throw SyncException("Anmeldung unvollständig."),
         email = a.user.email ?: email,
         expiresAt = nowSeconds() + (a.expiresIn ?: 3600),
+        name = a.user.name,
     )
 
     private fun credentials(email: String, password: String) =
@@ -126,11 +191,15 @@ class SupabaseApi(baseUrl: String, private val apiKey: String) {
                 "E-Mail oder Passwort stimmt nicht."
             code == "email_not_confirmed" -> "Bitte bestätige zuerst den Link in der E-Mail von Supabase."
             code == "user_already_exists" || code == "email_exists" -> "Für diese E-Mail gibt es schon ein Konto – bitte anmelden."
+            code == "otp_expired" || code == "otp_disabled" || msg?.contains("expired", true) == true && msg.contains("token", true) ->
+                "Der Code ist falsch oder abgelaufen. Bitte einen neuen anfordern."
+            code == "same_password" -> "Das neue Passwort muss sich vom alten unterscheiden."
+            code == "reauthentication_needed" -> "Bitte ab- und wieder anmelden, dann das Passwort ändern."
             code == "weak_password" -> "Das Passwort ist zu schwach (mindestens 6 Zeichen)."
             code == "validation_failed" || code == "email_address_invalid" -> "Bitte eine gültige E-Mail-Adresse eingeben."
             code?.contains("rate_limit") == true || status == 429 -> "Zu viele Versuche. Bitte in ein paar Minuten nochmal."
             code == "refresh_token_not_found" || code == "session_not_found" -> "Bitte neu anmelden."
-            else -> "Anmeldung fehlgeschlagen" + (msg?.let { ": $it" } ?: " ($status)")
+            else -> "Das hat nicht geklappt" + (msg?.let { ": $it" } ?: " ($status)")
         }
     }
 

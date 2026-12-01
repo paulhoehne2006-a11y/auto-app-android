@@ -49,3 +49,28 @@ create policy "Eigene Belege ändern" on storage.objects
 create policy "Eigene Belege löschen" on storage.objects
   for delete to authenticated
   using (bucket_id = 'belege' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- 3) Konto dauerhaft löschen (Knopf „Konto löschen“ in der App).
+--    Die App löscht vorher alle eigenen Belege im Speicher; hier gehen Konto und Stand (app_state per cascade) weg.
+--    Nur das eigene Konto: auth.uid() ist immer der angemeldete Nutzer.
+create or replace function public.delete_own_account()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'not signed in';
+  end if;
+  delete from public.app_state where user_id = auth.uid();
+  delete from auth.users where id = auth.uid();
+end;
+$$;
+
+revoke all on function public.delete_own_account() from public, anon;
+grant execute on function public.delete_own_account() to authenticated;
+
+-- 4) „Passwort vergessen“ in der App braucht den Code in der E-Mail (kein SQL):
+--    Authentication → Emails → Templates → „Reset Password“ → in den Text einfügen:
+--      <p>Dein Code für die Auto App: <strong>{{ .Token }}</strong></p>

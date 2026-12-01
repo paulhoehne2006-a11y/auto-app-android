@@ -6,7 +6,12 @@ Dazu kommen Tankbuch, Serviceheft, Rechnungen, ABE-Papiere, Parkplatz und ein Ab
 
 > `CLAUDE_4.md` schlägt Flutter vor. Entschieden wurde für Kotlin Multiplatform. Dieses README beschreibt den aktuellen Stand.
 
-**Aktuelle Version:** 1.2.0 ([Releases](https://github.com/tn082k6/auto-app/releases))
+**Aktuelle Version:** 1.3.1 ([Releases](https://github.com/tn082k6/auto-app/releases))
+
+### 📱 Android: [App herunterladen (AutoApp-android.apk)](https://github.com/tn082k6/auto-app/releases/latest/download/AutoApp-android.apk)
+
+Link auf dem Android-Handy antippen → Datei öffnen → „Installieren“. Beim ersten Mal fragt Android, ob der Browser Apps
+installieren darf: erlauben. Der Link zeigt immer auf die neueste Version.
 
 ---
 
@@ -14,6 +19,7 @@ Dazu kommen Tankbuch, Serviceheft, Rechnungen, ABE-Papiere, Parkplatz und ein Ab
 
 | Ich will … | So geht's |
 | --- | --- |
+| die App auf Android bringen | [AutoApp-android.apk](https://github.com/tn082k6/auto-app/releases/latest/download/AutoApp-android.apk) auf dem Handy öffnen und installieren |
 | die App aufs iPhone bringen | iPhone per Kabel anschließen, entsperren, `scripts/iphone-install.sh` ausführen |
 | wissen, ob die Installation bald abläuft | App → Einstellungen → „Installation gültig bis …“ (Warnung 3 Tage vorher auf der Startseite) |
 | den Adapter verbinden | App → Einstellungen → Adapter & Diagnose → „Bluetooth suchen“ → Adapter → „Verbinden“ |
@@ -184,6 +190,11 @@ Mit einem Konto haben alle Geräte denselben Stand, inklusive Rechnungen und ABE
 3. **Project Settings → API**: *Project URL* und *publishable* Key kopieren.
 4. `supabase.properties.example` nach `supabase.properties` kopieren und beides eintragen (wird nicht eingecheckt).
 5. App neu bauen, in den Einstellungen unter **Konto & Abgleich** Konto erstellen, E-Mail bestätigen, anmelden.
+
+**Konto verwalten** (Einstellungen → Konto & Abgleich): Name ändern, Passwort ändern, „Passwort vergessen?“ (Code per
+E-Mail, dann neues Passwort in der App) und „Konto löschen“ (Belege, Stand und Konto auf dem Server, endgültig; die Daten
+auf dem Gerät bleiben). Dafür einmal die neueste `docs/supabase-setup.sql` ausführen (Funktion `delete_own_account`) und
+unter *Authentication → Emails → Templates → Reset Password* `{{ .Token }}` in den Text aufnehmen.
 
 Abgleich: beim Start, nach Änderungen (8 s Ruhe), per Knopf und nach jedem Lesen vom Adapter. Pro Eintrag gewinnt die
 neuere Änderung, Gelöschtes bleibt gelöscht. Hell/Dunkel und der gemerkte Adapter bleiben pro Gerät.

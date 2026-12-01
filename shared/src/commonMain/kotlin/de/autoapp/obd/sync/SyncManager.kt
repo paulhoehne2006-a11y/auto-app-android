@@ -33,6 +33,10 @@ data class SyncUiState(
     val configured: Boolean,
     /** null = abgemeldet. */
     val email: String? = null,
+    /** Benutzername, leer = keiner. */
+    val name: String = "",
+    /** Passwort-vergessen: Code wurde an diese Adresse geschickt. */
+    val resetSentTo: String? = null,
     val busy: Boolean = false,
     val lastSync: LocalDateTime? = null,
     /** Hinweis, z. B. „E-Mail bestätigen“. */
@@ -59,7 +63,7 @@ class SyncManager(
     private val mutex = Mutex()
     private var lastSynced: String? = null
 
-    private val _state = MutableStateFlow(SyncUiState(configured = api != null, email = session?.email))
+    private val _state = MutableStateFlow(SyncUiState(configured = api != null, email = session?.email, name = session?.name ?: ""))
     val state: StateFlow<SyncUiState> = _state.asStateFlow()
 
     init {
@@ -91,7 +95,7 @@ class SyncManager(
                 setSession(s)
                 // Alte, fortlaufende IDs einmalig ersetzen, damit sie nicht mit anderen Geräten kollidieren
                 store.rekeyLegacyIds()
-                _state.update { it.copy(email = s.email, busy = false) }
+                _state.update { it.copy(email = s.email, name = s.name, busy = false, resetSentTo = null) }
                 syncNow()
             } else {
                 _state.update { it.copy(busy = false) }
@@ -100,6 +104,71 @@ class SyncManager(
             _state.update { it.copy(busy = false, error = e.message) }
         } catch (e: Exception) {
             _state.update { it.copy(busy = false, error = "Keine Verbindung zum Server.") }
+        }
+    }
+
+    /** Kontoaktion mit „bitte warten“, Fehlermeldung und Erfolgsmeldung. true = geklappt. */
+    private suspend fun account(done: String?, action: suspend (SupabaseApi) -> Unit): Boolean {
+        val a = api ?: return false
+        _state.update { it.copy(busy = true, error = null, info = null) }
+        return try {
+            action(a)
+            _state.update { it.copy(busy = false, info = done) }
+            true
+        } catch (e: SyncException) {
+            _state.update { it.copy(busy = false, error = e.message) }
+            false
+        } catch (e: Exception) {
+            _state.update { it.copy(busy = false, error = "Keine Verbindung zum Server.") }
+            false
+        }
+    }
+
+    /** Gültige Anmeldung (bei Bedarf erneuert). */
+    private suspend fun fresh(a: SupabaseApi): Session {
+        var s = session ?: throw SyncException("Bitte neu anmelden.")
+        if (s.expiresAt - 60 < Clock.System.now().epochSeconds) s = a.refresh(s).also { setSession(it) }
+        return s
+    }
+
+    /** Benutzernamen ändern. */
+    suspend fun setName(name: String) = account("Name gespeichert.") { a ->
+        val s = fresh(a)
+        val saved = a.setName(s, name)
+        setSession(s.copy(name = saved))
+        _state.update { it.copy(name = saved) }
+    }
+
+    /** Passwort ändern (angemeldet). */
+    suspend fun changePassword(password: String) = account("Passwort geändert.") { a -> a.setPassword(fresh(a), password) }
+
+    /** Passwort vergessen, Schritt 1: Code per E-Mail anfordern. */
+    suspend fun sendPasswordReset(email: String) = account(null) { a ->
+        a.sendPasswordReset(email)
+        _state.update { it.copy(resetSentTo = email.trim()) }
+    }
+
+    /** Passwort vergessen, Schritt 2: Code + neues Passwort → angemeldet. */
+    suspend fun resetPassword(code: String, password: String) {
+        val email = _state.value.resetSentTo ?: return
+        authenticate { a ->
+            val s = a.verifyPasswordReset(email, code)
+            a.setPassword(s, password)
+            s
+        }
+        if (_state.value.email != null) _state.update { it.copy(info = "Neues Passwort gespeichert – du bist angemeldet.") }
+    }
+
+    fun cancelPasswordReset() = _state.update { it.copy(resetSentTo = null, error = null, info = null) }
+
+    /** Konto mit allen Daten auf dem Server dauerhaft löschen. Die Daten auf diesem Gerät bleiben. */
+    suspend fun deleteAccount(): Boolean = mutex.withLock {
+        account(null) { a -> a.deleteAccount(fresh(a)) }.also { ok ->
+            if (ok) {
+                setSession(null)
+                lastSynced = null
+                _state.update { SyncUiState(configured = true, info = "Konto gelöscht. Die Daten auf diesem Gerät sind noch da.") }
+            }
         }
     }
 
