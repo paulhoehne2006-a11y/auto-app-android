@@ -48,6 +48,18 @@ object VwTests {
     /** Kilometerstand im Kombiinstrument (MQB, z. B. Golf 7): 3 Byte in km. Im Auto bestätigt. */
     val odometer = VwTest("Kilometerstand (Kombi)", "714", "77E", "2203")
 
+    /**
+     * Tankfüllstand im Kombiinstrument (Golf 7): 1 Byte. Im Auto: 20 bei Nadel ≈ ¼ und 180 km Reichweite.
+     * Ob es Prozent oder Liter sind, zeigt das nächste Volltanken (Prozent → ca. 100, Liter → ca. 50).
+     */
+    val fuel = VwTest("Tank (Kombi)", "714", "77E", "22D4")
+
+    fun fuelValue(answer: String): Double? {
+        val data = payload(fuel, answer) ?: return null
+        if (data.size != 1) return null
+        return data[0].toInt(16).takeIf { it in 0..100 }?.toDouble()
+    }
+
     /** Hersteller-Kennungen (Anfang der Fahrgestellnummer) des VW-Konzerns: VW, Audi, Škoda, Seat/Cupra. */
     private val vwGroupWmi = setOf("WVW", "WVG", "WV1", "WV2", "WAU", "WUA", "TMB", "VSS", "VWV", "1VW", "3VW", "9BW")
 

@@ -31,7 +31,7 @@ object ObdPids {
     val TIMING = Pid(0x0E, "Zündwinkel", "°", 1, 1) { it[0] / 2.0 - 64 }
     val INTAKE_TEMP = Pid(0x0F, "Ansaugluft", "°C", 1) { it[0] - 40.0 }
     val MAF = Pid(0x10, "Luftmasse", "g/s", 2, 1, fast = true) { w(it) / 100.0 }
-    val THROTTLE = Pid(0x11, "Drosselklappe", "%", 1, fast = true) { it[0] * 100.0 / 255 }
+    val THROTTLE = Pid(0x11, "Drosselklappe", "%", 1) { it[0] * 100.0 / 255 }
     val RUNTIME = Pid(0x1F, "Laufzeit seit Start", "s", 2) { w(it).toDouble() }
     val DIST_MIL = Pid(0x21, "Strecke mit Warnlampe", "km", 2) { w(it).toDouble() }
     val RAIL_PRESSURE_REL = Pid(0x22, "Raildruck (rel.)", "kPa", 2) { w(it) * 0.079 }

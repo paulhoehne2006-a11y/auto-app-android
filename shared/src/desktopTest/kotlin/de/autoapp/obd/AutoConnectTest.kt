@@ -26,6 +26,8 @@ private class FakeCar : ObdTransport {
     @Volatile var standardOdometer = true
     /** true = wie der Carly: Länge vorn, auf 8 Byte aufgefüllt („06 41 00 … 00“). */
     @Volatile var carlyFormat = false
+    /** false = wie der Golf 7: kein Tank über OBD-Standard (PID 2F), nur im Kombi (22D4). */
+    @Volatile var standardFuel = true
     val gone = CompletableDeferred<Unit>()
     val commands = mutableListOf<String>()
     private val out = Channel<ByteArray>(Channel.UNLIMITED)
@@ -42,7 +44,11 @@ private class FakeCar : ObdTransport {
         if (cmd == "ATD" || cmd == "ATZ") header = "7DF"
         val plain = when {
             cmd == "ATAR" -> "?" // wie der Carly: kennt ATAR nicht
-            cmd.startsWith("22") -> if (header == "714" && cmd == "222203") "06 62 22 03 03 B8 F8 AA" else "03 7F 22 31 AA AA AA AA"
+            cmd.startsWith("22") -> when {
+                header == "714" && cmd == "222203" -> "06 62 22 03 03 B8 F8 AA"
+                header == "714" && cmd == "2222D4" -> "04 62 22 D4 14 AA AA AA"
+                else -> "03 7F 22 31 AA AA AA AA"
+            }
             header != "7DF" -> "NO DATA"
             cmd == "ATZ" -> "ELM327 v1.5"
             cmd == "ATI" -> "ELM327 v1.5"
@@ -51,7 +57,7 @@ private class FakeCar : ObdTransport {
             !ignition -> "NO DATA"
             cmd == "0100" -> "41 00 08 30 00 01" // 05, 0B, 0C, weiter bei 20
             cmd == "010B" -> "41 0B C8" // 200 kPa → ca. 1 bar Ladedruck
-            cmd == "0120" -> "41 20 00 02 00 01" // 2F, weiter bei 40
+            cmd == "0120" -> if (standardFuel) "41 20 00 02 00 01" else "41 20 00 00 00 01" // 2F, weiter bei 40
             cmd == "0140" -> "41 40 00 00 00 01"
             cmd == "0160" -> "41 60 00 00 00 01"
             cmd == "0180" -> "41 80 00 00 00 01"
@@ -101,7 +107,8 @@ class AutoConnectTest {
         waitFor("Suche fertig") { obd.state.value.log.any { it.startsWith("Suche fertig") } }
         val log = obd.state.value.log
         assertTrue(log.any { it.startsWith("✓ Kilometerstand (Kombi)") }, log.joinToString("\n"))
-        assertTrue(log.count { it.startsWith("✓") } == 2, "nur der Treffer (+ Wiederholung in der Liste): " + log.joinToString("\n"))
+        assertTrue(log.any { it.startsWith("✓ Kombi 22D4") }, "große Suche findet den Tank")
+        assertEquals(4, log.count { it.startsWith("✓") }, "nur die zwei Treffer (+ Wiederholung in der Liste): " + log.joinToString("\n"))
         assertEquals("7DF", car.header, "Adresse nach der Suche zurückgesetzt")
         // Danach laufen die normalen Werte weiter
         val before = synchronized(car.commands) { car.commands.size }
@@ -110,10 +117,12 @@ class AutoConnectTest {
     }
 
     @Test
-    fun golfOhneStandardKilometerstandLiestIhnAusDemKombi() = withController(FakeCar().apply { standardOdometer = false }) { obd, car, events ->
+    fun golfOhneStandardKilometerstandLiestIhnAusDemKombi() = withController(FakeCar().apply { standardOdometer = false; standardFuel = false }) { obd, car, events ->
         waitFor("Snapshot") { synchronized(events) { events.any { it is ObdEvent.Snapshot } } }
         val s = synchronized(events) { events.filterIsInstance<ObdEvent.Snapshot>().first().status }
         assertEquals(243_960, s.odometerKm, "03 B8 F8 = 243 960 km, Füllbyte AA nicht mitgezählt")
+        assertEquals(20.0, s.fuelLevelPct, "Tank aus dem Kombi (22D4)")
+        assertTrue(obd.state.value.live.any { it.pid == ObdPids.FUEL_LEVEL && it.value == 20.0 }, "Tank auch als Live-Wert")
         assertEquals("7DF", car.header, "Adresse danach zurückgesetzt")
         val before = synchronized(car.commands) { car.commands.size }
         waitFor("Live-Werte danach") { synchronized(car.commands) { car.commands.drop(before).any { it == "010C" } } }

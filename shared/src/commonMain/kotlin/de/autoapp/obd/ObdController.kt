@@ -235,7 +235,7 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
                 live = emptyList(), ecuOnline = false)
         }
         lastGood.clear()
-        vwOdometerWorks = null
+        vwWorks.clear()
         val e = Elm327(t, scope).also { it.log = ::log }
         var connected = false
         try {
@@ -317,8 +317,11 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
             val online = _state.value.ecuOnline
             _state.update { it.copy(polling = pollWanted && online) }
             try {
-                val volts = ObdParser.voltage(e.send("ATRV"))
-                _state.update { it.copy(batteryVolts = volts ?: it.batteryVolts) }
+                // Batterie nur jede fünfte Runde, wenn Live-Werte laufen (mehr Zeit für Ladedruck & Co.)
+                if (!(online && pollWanted) || pollRound % 5 == 0) {
+                    val volts = ObdParser.voltage(e.send("ATRV"))
+                    _state.update { it.copy(batteryVolts = volts ?: it.batteryVolts) }
+                }
                 if (online && pollWanted) {
                     silentCycles = if (pollOnce(e)) 0 else silentCycles + 1
                     if (silentCycles >= 5) {
@@ -346,7 +349,7 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
                 lastSave = clock.markNow()
                 _events.trySend(ObdEvent.Snapshot(statusFromLive()))
             }
-            delay(if (pollWanted && _state.value.ecuOnline) 300 else 2_000)
+            delay(if (pollWanted && _state.value.ecuOnline) 50 else 2_000)
         }
     }
 
@@ -356,20 +359,32 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
     private suspend fun pollOnce(e: Elm327): Boolean {
         var any = false
         val all = pollRound++ % 5 == 0
+        val mapSupported = _state.value.live.any { it.pid == ObdPids.MAP && it.supported }
         for (lv in _state.value.live) {
-            if (!lv.supported) continue
+            if (!lv.supported || lv.pid == ObdPids.MAP || lv.pid.code !in supported) continue // z. B. Tank aus dem Kombi
             if (!all && !lv.pid.fast && lv.value != null) continue // langsame Werte nur jede fünfte Runde
-            val resp = e.send(lv.pid.command)
-            val data = ObdParser.mode01Data(resp, lv.pid.code)
-            val value = data?.takeIf { it.size >= lv.pid.bytes }?.let { lv.pid.formula(it) }
-            if (value != null) { any = true; lastGood[lv.pid] = value; lastEcuTime = now() }
-            _state.update { s ->
-                s.copy(live = s.live.map {
-                    if (it.pid == lv.pid) it.copy(value = value, supported = !(ObdParser.isNoData(resp) && value == null && it.value == null)) else it
-                })
-            }
+            // Ladedruck hat Vorrang: vor jedem schnellen Wert einmal mitlesen
+            if (mapSupported && lv.pid.fast) any = readLive(e, ObdPids.MAP) || any
+            any = readLive(e, lv.pid) || any
         }
+        if (mapSupported) any = readLive(e, ObdPids.MAP) || any
+        if (pollRound % 100 == 1) readVwFuel(e) // Tank aus dem Kombi etwa jede Minute
         return any
+    }
+
+    /** Liest einen Live-Wert und trägt ihn ein. true = Wert kam an. */
+    private suspend fun readLive(e: Elm327, pid: Pid): Boolean {
+        val resp = e.send(pid.command)
+        val data = ObdParser.mode01Data(resp, pid.code)
+        val value = data?.takeIf { it.size >= pid.bytes }?.let { pid.formula(it) }
+        if (value != null) { lastGood[pid] = value; lastEcuTime = now() }
+        _state.update { s ->
+            s.copy(live = s.live.map {
+                if (it.pid == pid) it.copy(value = value ?: it.value.takeIf { !ObdParser.isNoData(resp) },
+                    supported = !(ObdParser.isNoData(resp) && value == null && it.value == null)) else it
+            })
+        }
+        return value != null
     }
 
     /** Prüft, ob das Steuergerät wieder antwortet (Zündung an). */
@@ -397,20 +412,30 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
         return result
     }
 
-    /** null = noch nicht probiert, false = dieses Auto liefert ihn dort nicht (nicht wieder fragen). */
-    private var vwOdometerWorks: Boolean? = null
+    /** Je Kennung: null = noch nicht probiert, false = dieses Auto liefert sie nicht (nicht wieder fragen). */
+    private val vwWorks = mutableMapOf<String, Boolean>()
 
-    private suspend fun readVwOdometer(e: Elm327): Double? {
+    /** Liest eine VW-Kennung (nur beim VW-Konzern), stellt den Adapter danach zurück. */
+    private suspend fun <T> readVw(e: Elm327, t: VwTest, parse: (String) -> T?): T? {
         val vin = _state.value.vin?.takeIf { it != VIN_UNAVAILABLE }
-        if (vwOdometerWorks == false || !VwTests.mayBeVwGroup(vin)) return null
-        val t = VwTests.odometer
+        if (vwWorks[t.did] == false || !VwTests.mayBeVwGroup(vin)) return null
         val answer = runCatching {
             e.sendAll(listOf("ATSH${t.header}", "ATCRA${t.filter}", "22${t.did}"), finally = VwTests.reset)[2]
         }.getOrNull() ?: return null
-        val km = VwTests.odometerKm(answer)
-        if (km != null) vwOdometerWorks = true
-        else if (answer.contains("NO DATA", true) || answer.replace(" ", "").contains("7F22")) vwOdometerWorks = false
-        return km?.toDouble()
+        val v = parse(answer)
+        if (v != null) vwWorks[t.did] = true
+        else if (answer.contains("NO DATA", true) || answer.replace(" ", "").contains("7F22")) vwWorks[t.did] = false
+        return v
+    }
+
+    private suspend fun readVwOdometer(e: Elm327): Double? = readVw(e, VwTests.odometer, VwTests::odometerKm)?.toDouble()
+
+    /** Tank aus dem Kombi, wenn der Motor keinen liefert; erscheint dann auch als Live-Wert. */
+    private suspend fun readVwFuel(e: Elm327) {
+        if (ObdPids.FUEL_LEVEL.code in supported) return
+        val v = readVw(e, VwTests.fuel, VwTests::fuelValue) ?: return
+        lastGood[ObdPids.FUEL_LEVEL] = v
+        _state.update { s -> s.copy(live = s.live.map { if (it.pid == ObdPids.FUEL_LEVEL) it.copy(value = v, supported = true) else it }) }
     }
 
     private suspend fun readPid(e: Elm327, p: Pid): Double? {
@@ -428,6 +453,7 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
             }
             // Kein Kilometerstand über den OBD-Standard (z. B. Golf 7): beim VW-Konzern im Kombiinstrument nachsehen
             if (ObdPids.ODOMETER.code !in supported) readVwOdometer(e)?.let { lastGood[ObdPids.ODOMETER] = it }
+            readVwFuel(e)
             if (full) {
                 runCatching { readDtcsNow(e) }
                 if (_state.value.vin == null) runCatching { readVinNow(e) }
