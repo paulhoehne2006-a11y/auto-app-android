@@ -286,3 +286,4 @@ Plattform-Code: `mobileMain/BleTransport.kt` (Bluetooth LE für iOS und Android)
 - **Bild oben:** Auswahl Logo/Golf/Eigenes und KI-Prompt sind drin. Offen: ein gezeichnetes Logo im Stil von `golf_3.png`
   (bisher das App-Logo).
 - **120 Hz:** Option in den Einstellungen für flüssigere Bewegungen auf ProMotion-Displays (iPhone Pro).
+- **Leistungsmessung wie auf dem Prüfstand:** PS und Drehmoment aus einem Beschleunigungslauf ermitteln (Drehzahl, Geschwindigkeit, Fahrzeuggewicht).
