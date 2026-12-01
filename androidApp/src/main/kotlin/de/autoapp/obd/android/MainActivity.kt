@@ -22,6 +22,22 @@ class MainActivity : ComponentActivity() {
             arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
         }
         permissionLauncher.launch(perms)
+        preferHighRefreshRate()
         setContent { App() }
+    }
+
+    /**
+     * 120 Hz (oder was das Display maximal kann) automatisch einschalten: höchste Bildrate bei gleicher Auflösung.
+     * Geräte mit nur 60 Hz bleiben, wie sie sind. Adaptive Displays drosseln im Stillstand trotzdem selbst.
+     */
+    private fun preferHighRefreshRate() {
+        @Suppress("DEPRECATION")
+        val display = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else windowManager.defaultDisplay) ?: return
+        val current = display.mode
+        val best = display.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: return
+        if (best.refreshRate <= current.refreshRate && best.modeId == current.modeId) return
+        window.attributes = window.attributes.also { it.preferredDisplayModeId = best.modeId }
     }
 }

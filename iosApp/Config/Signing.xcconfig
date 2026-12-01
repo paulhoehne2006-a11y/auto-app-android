@@ -1,7 +1,11 @@
 // Signierung für das iOS-Projekt.
 // Diese Datei ist im Repo. Eigene Werte (Bundle-ID, Apple-Team) gehören in Local.xcconfig –
 // die wird nicht eingecheckt. Vorlage: Local.xcconfig.example
-PRODUCT_BUNDLE_IDENTIFIER = de.autoapp.obd
+APP_BUNDLE_ID = de.autoapp.obd
 DEVELOPMENT_TEAM =
 
 #include? "Local.xcconfig"
+
+// App und Widget teilen sich einen Ordner (App-Gruppe) für Tank, Reichweite und Parkplatz
+PRODUCT_BUNDLE_IDENTIFIER = $(APP_BUNDLE_ID)
+APP_GROUP_ID = group.$(APP_BUNDLE_ID)

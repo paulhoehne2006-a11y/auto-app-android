@@ -311,8 +311,12 @@ Plattform-Code: `mobileMain/BleTransport.kt` (Bluetooth LE für iOS und Android)
 - **Fehlercodes in Klartext** mit Dringlichkeit (`DtcText.kt`), unbekannte Codes nach Bereich eingeordnet.
 - **Kostenübersicht** (Startseite): Jahr, €/km, nach Art, letzte 12 Monate.
 - **Verbindungsprotokoll** `verbindung.log` im App-Ordner (Verbinden, Zündung an/aus, Abstellen, Hintergrund).
-- **Widget:** noch nicht möglich – Xcode hat kein Apple-Konto mehr (Xcode → Einstellungen → Accounts). Danach prüfen, ob
-  das kostenlose Konto App Groups erlaubt (nötig, damit das Widget die Daten der App lesen kann).
+- **Widget** (iPhone, Home- und Sperrbildschirm): Reichweite, Tank, wo und seit wann das Auto steht bzw. „unterwegs“.
+  Die App schreibt `widget.json` in die App-Gruppe `group.<Bundle-ID>` (geht auch mit dem kostenlosen Konto), das Widget
+  (`iosApp/AutoWidget`) liest nur. Während der Fahrt wird nur einmal aktualisiert (iOS begrenzt Neuzeichnungen).
+  `Local.xcconfig` setzt dafür jetzt `APP_BUNDLE_ID` statt `PRODUCT_BUNDLE_IDENTIFIER`.
+- **120 Hz** automatisch: Android wählt die höchste Bildrate des Displays, iPhone Pro nutzt ProMotion
+  (`CADisableMinimumFrameDurationOnPhone`). 60-Hz-Geräte bleiben unverändert.
 - **Hinweis bei 100 km Reichweite** (Tankstopp planen, bei Diesel: nie leer fahren), zusätzlich zur Warnung unter 60 km.
 - **Kennungssuche für Reichweite und Verbrauch wie im Tacho** (`DriveRecorder.kt`): einmal eine große Suche im Kombi (auch in der
   erweiterten Diagnosesitzung 10 03, nur lesend) und im Motorsteuergerät, Treffer in `kennungen.txt`; danach jede Minute eine Zeile
@@ -323,7 +327,6 @@ Plattform-Code: `mobileMain/BleTransport.kt` (Bluetooth LE für iOS und Android)
 
 - **Bild oben:** Auswahl Logo/Golf/Eigenes und KI-Prompt sind drin. Offen: ein gezeichnetes Logo im Stil von `golf_3.png`
   (bisher das App-Logo).
-- **120 Hz:** Option in den Einstellungen für flüssigere Bewegungen auf ProMotion-Displays (iPhone Pro).
 
 ### Ganz zum Schluss: Veröffentlichung im App Store
 

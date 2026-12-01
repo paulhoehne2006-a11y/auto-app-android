@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.FlowPreview::class)
+
 package de.autoapp.obd
 
 import androidx.compose.animation.AnimatedContent
@@ -50,12 +52,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.delay
@@ -88,6 +93,7 @@ import de.autoapp.obd.ui.AppTheme
 import de.autoapp.obd.ui.LoadingScreen
 import de.autoapp.obd.ui.BackTarget
 import de.autoapp.obd.ui.LocalBackTarget
+import de.autoapp.obd.ui.SystemBack
 import de.autoapp.obd.ui.swipeBack
 import androidx.compose.runtime.CompositionLocalProvider
 import de.autoapp.obd.ui.RechnungenScreen
@@ -134,6 +140,15 @@ private fun AppContent(store: AppStore) {
     val obdState by obd.state.collectAsState()
     var tab by remember { mutableStateOf(Tab.START) }
     var overlay by remember { mutableStateOf<Overlay?>(null) }
+    /** Vorher offene Reiter fürs Zurückwischen (neuester zuletzt). */
+    val tabHistory = remember { mutableStateListOf<Tab>() }
+    fun goTab(t: Tab) {
+        if (t == tab) return
+        tabHistory.remove(t)
+        tabHistory.add(tab)
+        if (tabHistory.size > 8) tabHistory.removeAt(0)
+        tab = t
+    }
     /** Rechnung, die der Reiter „Rechnungen“ direkt öffnen soll (Sprung aus dem Reiter „ABE“). */
     var openInvoiceId by remember { mutableStateOf<Long?>(null) }
 
@@ -145,6 +160,14 @@ private fun AppContent(store: AppStore) {
     LaunchedEffect(data.notifyEnabled) { if (data.notifyEnabled) notifier.requestPermission() }
     LaunchedEffect(data.profile.brand) { obd.brandProfile = BrandProfile.of(data.profile.brand) }
     LaunchedEffect(data.profile.tankCapacityL) { obd.tankCapacityL = data.profile.tankCapacityL }
+    // Widget: Tank, Reichweite, Parkplatz – nur bei echten Änderungen (iOS erlaubt nur begrenzt viele Neuzeichnungen)
+    LaunchedEffect(store) {
+        store.data
+            .map { d -> if (d.isSample) null else de.autoapp.obd.data.WidgetSnapshot.of(d) }
+            .distinctUntilChangedBy { it?.changeKey }
+            .debounce(1500)
+            .collect { s -> s?.let { publishWidget(it.json()) } }
+    }
     LaunchedEffect(obd, store) {
         obd.events.collect { ev ->
             withBackgroundTime("Fahrzeugdaten speichern") {
@@ -245,6 +268,13 @@ private fun AppContent(store: AppStore) {
     AppTheme(dark = data.darkMode) {
         val c = colors()
         val backTarget = remember { BackTarget() }
+        // Auf den Reitern: zurück zum vorigen Reiter, sonst zur Startseite
+        backTarget.tabs = when {
+            overlay != null || tab == Tab.START -> null
+            tabHistory.isNotEmpty() -> ({ tab = tabHistory.removeAt(tabHistory.lastIndex) })
+            else -> ({ tab = Tab.START })
+        }
+        SystemBack(backTarget)
         var firstFrame by remember { mutableStateOf(false) }
         Column(Modifier.fillMaxSize().background(c.bg).drawWithContent {
             drawContent()
@@ -277,13 +307,13 @@ private fun AppContent(store: AppStore) {
                         null -> when (screen.second) {
                             Tab.START -> StartScreen(
                                 data = data, store = store, obd = obdState,
-                                onOpenVerbrauch = { tab = Tab.VERBRAUCH },
+                                onOpenVerbrauch = { goTab(Tab.VERBRAUCH) },
                                 onOpenSettings = { overlay = Overlay.SETTINGS },
                                 onOpenAdapter = { overlay = Overlay.ADAPTER },
                                 onOpenDyno = { overlay = Overlay.DYNO },
                                 onOpenTrips = { overlay = Overlay.TRIPS },
                                 onOpenCosts = { overlay = Overlay.COSTS },
-                                onOpenService = { tab = Tab.SERVICE },
+                                onOpenService = { goTab(Tab.SERVICE) },
                                 backgroundLocationOk = backgroundLocationOk,
                             )
                             Tab.VERBRAUCH -> VerbrauchScreen(data = data, store = store)
@@ -300,7 +330,7 @@ private fun AppContent(store: AppStore) {
                             )
                             Tab.ABE -> AbeScreen(
                                 data = data, store = store,
-                                onOpenInvoice = { id -> openInvoiceId = id; tab = Tab.RECHNUNGEN },
+                                onOpenInvoice = { id -> openInvoiceId = id; goTab(Tab.RECHNUNGEN) },
                             )
                         }
                     }
@@ -309,7 +339,7 @@ private fun AppContent(store: AppStore) {
             }
             BottomNav(
                 selected = if (overlay == null) tab else null,
-                onSelect = { overlay = null; tab = it },
+                onSelect = { overlay = null; goTab(it) },
             )
         }
     }
