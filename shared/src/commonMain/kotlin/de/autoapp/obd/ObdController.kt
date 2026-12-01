@@ -96,7 +96,7 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
         startAuto()
     }
 
-    private fun log(line: String) = _state.update { it.copy(log = (it.log + line).takeLast(200)) }
+    private fun log(line: String) = _state.update { it.copy(log = (it.log + line).takeLast(400)) }
 
     // ---------- Suche ----------
 
@@ -351,10 +351,14 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
     }
 
     /** Fragt alle Live-Werte einmal ab. true = mindestens ein Wert kam an. Wirft, wenn der Adapter nicht antwortet. */
+    private var pollRound = 0
+
     private suspend fun pollOnce(e: Elm327): Boolean {
         var any = false
+        val all = pollRound++ % 5 == 0
         for (lv in _state.value.live) {
             if (!lv.supported) continue
+            if (!all && !lv.pid.fast && lv.value != null) continue // langsame Werte nur jede fünfte Runde
             val resp = e.send(lv.pid.command)
             val data = ObdParser.mode01Data(resp, lv.pid.code)
             val value = data?.takeIf { it.size >= lv.pid.bytes }?.let { lv.pid.formula(it) }
@@ -514,6 +518,24 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
                 log(line)
                 if (line.startsWith("✓")) hits += line
             }
+        }
+        // Große Suche im Kombiinstrument (Tank, Reichweite …): alle Kennungen 2200–22FF, nur Treffer ins Log
+        log("— Große Suche Kombi 2200–22FF (dauert ca. 1 Minute) —")
+        val known = VwTests.candidates.filter { it.header == "714" }.map { it.did }.toSet()
+        val sweep = (0x2200..0x22FF).map { it.toString(16).uppercase() }.filter { it !in known }
+        val quiet = e.log
+        e.log = {}
+        try {
+            for (chunk in sweep.chunked(32)) {
+                val tests = chunk.map { VwTest("Kombi $it", "714", "77E", it) }
+                val answers = e.sendAll(listOf("ATSH714", "ATCRA77E") + tests.map { "22${it.did}" }, finally = VwTests.reset)
+                tests.forEachIndexed { i, t ->
+                    val line = VwTests.describe(t, answers[i + 2])
+                    if (line.startsWith("✓")) { log(line); hits += line }
+                }
+            }
+        } finally {
+            e.log = quiet
         }
         log(if (hits.isEmpty()) "Suche fertig: keine Kennung geliefert." else "Suche fertig – gefunden:")
         hits.forEach(::log)

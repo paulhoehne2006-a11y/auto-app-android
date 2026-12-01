@@ -1,5 +1,6 @@
 package de.autoapp.obd.ui
 
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalClipboardManager
 import de.autoapp.obd.ConnState
@@ -204,7 +205,14 @@ private fun LiveCard(state: ObdUiState, c: ObdController) {
         @OptIn(ExperimentalLayoutApi::class)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 2) {
             Tile("Batterie (Adapter)", state.batteryVolts?.let { ObdPids.format(ObdPids.MODULE_VOLTAGE, it) }, "V", true, Modifier.weight(1f))
-            state.live.forEach { lv ->
+            val map = state.live.firstOrNull { it.pid == ObdPids.MAP }
+            if (map != null && map.supported) {
+                val baro = state.live.firstOrNull { it.pid == ObdPids.BARO }?.value
+                val boost = ObdPids.boostBar(map.value, baro)
+                Tile("Ladedruck", boost?.let { ((it * 100).roundToInt() / 100.0).toString() }, "bar", true, Modifier.weight(1f))
+            }
+            // Nur zeigen, was das Auto liefert (vor der ersten Antwort: alle mit „–“)
+            state.live.filter { it.supported }.forEach { lv ->
                 Tile(lv.pid.name, lv.value?.let { ObdPids.format(lv.pid, it) }, lv.pid.unit, lv.supported, Modifier.weight(1f))
             }
         }

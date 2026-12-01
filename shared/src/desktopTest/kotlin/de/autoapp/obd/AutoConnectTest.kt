@@ -24,6 +24,8 @@ private class FakeCar : ObdTransport {
     @Volatile var header = "7DF"
     /** false = wie der Golf 7: kein Kilometerstand über den OBD-Standard (PID A6), nur im Kombiinstrument. */
     @Volatile var standardOdometer = true
+    /** true = wie der Carly: Länge vorn, auf 8 Byte aufgefüllt („06 41 00 … 00“). */
+    @Volatile var carlyFormat = false
     val gone = CompletableDeferred<Unit>()
     val commands = mutableListOf<String>()
     private val out = Channel<ByteArray>(Channel.UNLIMITED)
@@ -38,7 +40,7 @@ private class FakeCar : ObdTransport {
         synchronized(commands) { commands += cmd }
         if (cmd.startsWith("ATSH")) header = cmd.removePrefix("ATSH")
         if (cmd == "ATD" || cmd == "ATZ") header = "7DF"
-        val reply = when {
+        val plain = when {
             cmd == "ATAR" -> "?" // wie der Carly: kennt ATAR nicht
             cmd.startsWith("22") -> if (header == "714" && cmd == "222203") "06 62 22 03 03 B8 F8 AA" else "03 7F 22 31 AA AA AA AA"
             header != "7DF" -> "NO DATA"
@@ -47,7 +49,8 @@ private class FakeCar : ObdTransport {
             cmd == "ATRV" -> if (ignition) "14.2V" else "12.5V"
             cmd.startsWith("AT") -> "OK"
             !ignition -> "NO DATA"
-            cmd == "0100" -> "41 00 08 10 00 01" // 05, 0C, weiter bei 20
+            cmd == "0100" -> "41 00 08 30 00 01" // 05, 0B, 0C, weiter bei 20
+            cmd == "010B" -> "41 0B C8" // 200 kPa → ca. 1 bar Ladedruck
             cmd == "0120" -> "41 20 00 02 00 01" // 2F, weiter bei 40
             cmd == "0140" -> "41 40 00 00 00 01"
             cmd == "0160" -> "41 60 00 00 00 01"
@@ -61,6 +64,10 @@ private class FakeCar : ObdTransport {
             cmd == "03" -> "43 00"
             else -> "NO DATA"
         }
+        val bytes = plain.split(" ")
+        val reply = if (carlyFormat && bytes.size in 2..7 && bytes[0].length == 2 && bytes[0][0] in "4567") {
+            (listOf("%02X".format(bytes.size)) + bytes + List(7 - bytes.size) { "55" }).joinToString(" ")
+        } else plain
         out.send("$reply\r\r>".encodeToByteArray())
     }
 }
@@ -110,6 +117,22 @@ class AutoConnectTest {
         assertEquals("7DF", car.header, "Adresse danach zurückgesetzt")
         val before = synchronized(car.commands) { car.commands.size }
         waitFor("Live-Werte danach") { synchronized(car.commands) { car.commands.drop(before).any { it == "010C" } } }
+    }
+
+    @Test
+    fun carlyFormatMitLaengeUndFuellbytesWirdGelesen() = withController(FakeCar().apply { carlyFormat = true; standardOdometer = false }) { obd, _, events ->
+        waitFor("Snapshot") { synchronized(events) { events.any { it is ObdEvent.Snapshot } } }
+        val s = synchronized(events) { events.filterIsInstance<ObdEvent.Snapshot>().first().status }
+        assertTrue(obd.state.value.ecuOnline, "Motor erkannt trotz Längenangabe")
+        assertEquals(82.0, s.coolantC)
+        assertEquals(50.2, s.fuelLevelPct!!, 0.1)
+        assertEquals(243_960, s.odometerKm)
+        assertEquals(emptyList(), s.dtcs, "Füllbytes sind keine Fehlercodes")
+        waitFor("Drehzahl und Saugrohrdruck") {
+            obd.state.value.live.any { it.pid == ObdPids.RPM && it.value == 750.0 } &&
+                obd.state.value.live.any { it.pid == ObdPids.MAP && it.value == 200.0 }
+        }
+        assertEquals(0.99, ObdPids.boostBar(200.0, null)!!, 0.01)
     }
 
     @Test
