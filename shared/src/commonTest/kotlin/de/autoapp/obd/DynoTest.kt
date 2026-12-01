@@ -92,4 +92,18 @@ class DynoTest {
         assertNull(Notices.planRefuel(d.copy(fuelLiters = 5.0, range100Notified = true)), "nur einmal")
         assertNull(Notices.planRefuel(d.copy(fuelLiters = 3.0)), "unter 60 km kommt die andere Warnung")
     }
+
+    @Test fun checklisteUndGang() {
+        assertEquals(3, DynoCheck.gear(35.0, 1300.0))
+        assertEquals(2, DynoCheck.gear(22.0, 1300.0))
+        assertNull(DynoCheck.gear(0.0, 800.0), "steht")
+        val ok = DynoCheck.items(true, true, 85.0, 35.0, 1300.0, 1480)
+        assertTrue(DynoCheck.ready(ok))
+        assertTrue(ok.all { it.state == DynoCheck.State.OK })
+        val cold = DynoCheck.items(true, true, 40.0, 35.0, 1300.0, 1480)
+        assertTrue(DynoCheck.ready(cold), "kalter Motor ist nur ein Hinweis")
+        assertTrue(!DynoCheck.ready(DynoCheck.items(true, true, 85.0, 60.0, 2300.0, 1480)), "Drehzahl zu hoch")
+        assertTrue(!DynoCheck.ready(DynoCheck.items(true, true, 85.0, 5.0, 900.0, 1480)), "rollt nicht")
+        assertTrue(!DynoCheck.ready(DynoCheck.items(false, false, null, null, null, 1480)))
+    }
 }

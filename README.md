@@ -293,6 +293,9 @@ Plattform-Code: `mobileMain/BleTransport.kt` (Bluetooth LE für iOS und Android)
   dadurch im Hintergrund weiterlaufen) und fragt alle 3 s die Drehzahl ab. Antwortet das Steuergerät dreimal nicht, gilt das Auto
   als abgestellt: Parkplatz = letzte Position aus der Fahrt, Zeit = letzte Antwort des Motors. Vorher kam das erst beim Abreißen
   der Bluetooth-Verbindung, oft Minuten später und an einem anderen Ort. Im Stand nur grobe Ortswechsel (weckt die App beim Losfahren).
+- **Leistungsmessung mit Checkliste:** Verbunden/Motor an, Gewicht, Rollen ab 20 km/h, Drehzahl unter 1.800 sind Pflicht; Motor warm
+  und 3. Gang (aus Tempo ÷ Drehzahl geschätzt) sind Empfehlungen. Grüne Haken und „Bereit – jetzt Vollgas!“, sobald alles passt.
+  Die Messung stoppt von selbst bei 4.000 1/min (wenn vorher beim Rollen unter 2.500), spätestens nach 3 min. Code: `DynoCheck.kt`.
 - **Hinweis bei 100 km Reichweite** (Tankstopp planen, bei Diesel: nie leer fahren), zusätzlich zur Warnung unter 60 km.
 - **Kennungssuche für Reichweite und Verbrauch wie im Tacho** (`DriveRecorder.kt`): einmal eine große Suche im Kombi (auch in der
   erweiterten Diagnosesitzung 10 03, nur lesend) und im Motorsteuergerät, Treffer in `kennungen.txt`; danach jede Minute eine Zeile

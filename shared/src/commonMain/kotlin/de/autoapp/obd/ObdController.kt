@@ -41,6 +41,10 @@ data class DynoState(
     val speedKmh: Double? = null,
     /** Messpunkte pro Sekunde (Drehzahl). */
     val rate: Double? = null,
+    /** Niedrigste Drehzahl seit dem Start (Beginn des Laufs, für den Fortschritt bis [DynoCheck.STOP_RPM]). */
+    val minRpm: Double? = null,
+    /** Bei [DynoCheck.STOP_RPM] von selbst beendet. */
+    val reachedStop: Boolean = false,
 )
 
 data class ObdUiState(
@@ -133,7 +137,13 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
         val speed = ObdParser.mode01Data(e.send("010D"), 0x0D)?.firstOrNull()?.toDouble()
         val lastRpm = run { dynoSamples.lastOrNull()?.rpm }
         if (speed != null && lastRpm != null) addDynoSample(lastRpm, speed)
-        if (dynoStart.elapsedNow() > 60.seconds) _dyno.update { it.copy(recording = false) }
+        // Ziel erreicht: vorher niedrig gestartet und jetzt bei 4.000 1/min – Messung endet von selbst
+        val d = _dyno.value
+        if (d.rpm != null && d.minRpm != null && d.rpm >= DynoCheck.STOP_RPM && d.minRpm <= DynoCheck.STOP_RPM - 1500) {
+            _dyno.update { it.copy(recording = false, reachedStop = true) }
+        }
+        // Zeit zum Einlegen des Gangs und Anrollen lassen, aber nicht endlos
+        if (dynoStart.elapsedNow() > 180.seconds) _dyno.update { it.copy(recording = false) }
         return any
     }
 
@@ -144,7 +154,9 @@ class ObdController(private val scope: CoroutineScope, dataDir: String? = null) 
             dynoSamples.count { it.speedKmh == null }
         }
         _dyno.update {
-            it.copy(samples = n, rpm = rpm, speedKmh = speed ?: it.speedKmh, rate = if (t > 0) n * 1000.0 / t else null)
+            it.copy(samples = n, rpm = rpm, speedKmh = speed ?: it.speedKmh, rate = if (t > 0) n * 1000.0 / t else null,
+                // Nur beim Rollen zählen: Anfahren im 1. Gang soll die Messung nicht beenden
+                minRpm = if ((speed ?: it.speedKmh ?: 0.0) >= DynoCheck.MIN_SPEED) minOf(it.minRpm ?: rpm, rpm) else it.minRpm)
         }
     }
     /** Seit dem letzten Abstellen hat das Steuergerät geantwortet. */

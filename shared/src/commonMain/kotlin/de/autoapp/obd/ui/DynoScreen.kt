@@ -1,6 +1,27 @@
 package de.autoapp.obd.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import de.autoapp.obd.DynoCheck
+import de.autoapp.obd.ObdPids
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
@@ -60,10 +81,19 @@ fun DynoScreen(data: AppData, store: AppStore, obd: ObdController, state: ObdUiS
             }
         }
     }
-    // Messung endet von selbst (60 s) – dann auswerten
+    // Messung endet von selbst (bei 4.000 1/min oder nach 3 min) – dann auswerten
     var wasRecording by remember { mutableStateOf(false) }
-    if (wasRecording && !dyno.recording) { wasRecording = false; finish() }
-    if (dyno.recording) wasRecording = true
+    var done by remember { mutableStateOf(false) }
+    if (wasRecording && !dyno.recording) { wasRecording = false; finish(); done = error == null }
+    if (dyno.recording) { wasRecording = true; done = false }
+
+    fun live(p: de.autoapp.obd.Pid) = state.live.firstOrNull { it.pid == p }?.value
+    val rpm = if (dyno.recording) dyno.rpm else live(ObdPids.RPM)
+    val speed = if (dyno.recording) dyno.speedKmh else live(ObdPids.SPEED)
+    val items = DynoCheck.items(ready, state.ecuOnline, live(ObdPids.COOLANT), speed, rpm, data.profile.massKg)
+    val allSet = DynoCheck.ready(items)
+    // Lauf hat begonnen: Drehzahl deutlich über dem Tiefpunkt beim Rollen
+    val rising = dyno.recording && rpm != null && dyno.minRpm != null && rpm > dyno.minRpm!! + 300
 
     ScreenColumn {
         ScreenHeader("Leistung messen", "PS und Drehmoment wie auf dem Prüfstand", onBack = onBack)
@@ -71,35 +101,60 @@ fun DynoScreen(data: AppData, store: AppStore, obd: ObdController, state: ObdUiS
         AppCard {
             Label("So geht's")
             Text(
-                "1. Nur auf freier, gerader Strecke, wo es erlaubt ist – nicht aufs Handy schauen, Handy in die Halterung.\n" +
-                    "2. Im 3. Gang bei ca. 1.200 1/min „Messung starten“ tippen.\n" +
-                    "3. Vollgas bis kurz vor den roten Bereich, dann Gas weg. Nicht schalten, nicht kuppeln.\n" +
-                    "4. „Fertig“ tippen, sobald du sicher kannst – oder die Messung stoppt nach 60 s selbst.",
+                "1. Handy in die Halterung – nur auf freier, gerader Strecke, wo es erlaubt ist.\n" +
+                    "2. „Messung starten“ tippen, am besten noch im Stand.\n" +
+                    "3. Im 3. Gang mit ca. 1.200–1.500 1/min rollen, dann Vollgas. Nicht schalten, nicht kuppeln.\n" +
+                    "4. Bei ${DynoCheck.STOP_RPM.de()} 1/min stoppt die Messung von selbst – Gas weg, fertig.",
                 color = c.text, fontSize = 14.sp, lineHeight = 20.sp,
             )
-            ListRow(
-                "Gewicht mit Fahrer", "Fließt direkt in das Ergebnis ein",
-                trailingText = "${data.profile.massKg.de()} kg", onClick = { editMass = true },
-            )
+        }
+
+        AppCard {
+            val req = items.filter { it.required }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Label("Checkliste", Modifier.weight(1f))
+                Text(
+                    "${req.count { it.state == DynoCheck.State.OK }} von ${req.size} Pflichtpunkten",
+                    color = if (allSet) c.ok else c.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                )
+            }
+            items.forEach { item ->
+                CheckRow(item, onClick = if (item.title.startsWith("Gewicht")) ({ editMass = true }) else null)
+            }
+            ReadyBanner(allSet && !rising, if (dyno.recording) "Bereit – jetzt Vollgas!" else "Alles erfüllt – Messung starten")
         }
 
         AppCard {
             when {
                 dyno.recording -> {
-                    Label("Messung läuft")
+                    Label(if (rising) "Vollgas halten …" else if (allSet) "Bereit" else "Messung wartet auf die Checkliste")
                     Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                        Column { Label("Drehzahl"); BigValue(dyno.rpm?.roundToInt()?.de() ?: "–", "1/min") }
-                        Column { Label("Tempo"); BigValue(dyno.speedKmh?.roundToInt()?.toString() ?: "–", "km/h") }
+                        Column { Label("Drehzahl"); BigValue(rpm?.roundToInt()?.de() ?: "–", "1/min") }
+                        Column { Label("Tempo"); BigValue(speed?.roundToInt()?.toString() ?: "–", "km/h") }
                     }
+                    val from = dyno.minRpm ?: 1000.0
+                    val frac = rpm?.let { ((it - from) / (DynoCheck.STOP_RPM - from)).toFloat().coerceIn(0f, 1f) } ?: 0f
+                    RpmBar(frac, if (rising) c.accent else c.track)
                     Text(
-                        "${dyno.samples} Messpunkte" + (dyno.rate?.let { " · ${it.de(1)} pro Sekunde" } ?: ""),
+                        "Ziel ${DynoCheck.STOP_RPM.de()} 1/min · ${dyno.samples} Messpunkte" +
+                            (dyno.rate?.let { " · ${it.de(1)} pro Sekunde" } ?: ""),
                         color = c.muted, fontSize = 12.sp,
                     )
-                    PillButton("Fertig – auswerten", onClick = { finish() }, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PillButton("Abbrechen", onClick = { obd.stopDyno(); wasRecording = false }, primary = false, modifier = Modifier.weight(1f))
+                        PillButton("Jetzt auswerten", onClick = { wasRecording = false; finish(); done = error == null }, modifier = Modifier.weight(1f))
+                    }
                 }
                 ready -> {
-                    Label("Bereit")
-                    PillButton("Messung starten", onClick = { error = null; obd.startDyno() }, modifier = Modifier.fillMaxWidth())
+                    if (done) ReadyBanner(true, "Messung fertig – Ergebnis unten")
+                    PillButton(
+                        if (done || error != null) "Neue Messung starten" else "Messung starten",
+                        onClick = { error = null; done = false; obd.startDyno() }, modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        "Die Messung wartet nach dem Start, bis die Checkliste erfüllt ist – du musst nicht aufs Handy schauen.",
+                        color = c.muted, fontSize = 12.sp, lineHeight = 17.sp,
+                    )
                 }
                 else -> {
                     Label("Adapter nicht bereit")
@@ -158,6 +213,60 @@ private fun DynoResultCard(run: DynoRun, latest: Boolean, onDelete: () -> Unit) 
                 Text("${run.rpm.first().de()}–${run.rpm.last().de()} 1/min", color = c.muted, fontSize = 12.sp)
             }
         }
+    }
+}
+
+/** Ein Punkt der Checkliste: Kreis wird grün mit Haken, sobald erfüllt (kurzes „Aufploppen“). */
+@Composable
+private fun CheckRow(item: DynoCheck.Item, onClick: (() -> Unit)?) {
+    val c = colors()
+    val target = when (item.state) { DynoCheck.State.OK -> c.ok; DynoCheck.State.HINT -> c.warn; DynoCheck.State.WAIT -> Color.Transparent }
+    val fill by animateColorAsState(target, tween(300))
+    val scale by animateFloatAsState(if (item.state == DynoCheck.State.OK) 1f else 0.85f, spring(dampingRatio = 0.4f, stiffness = 500f))
+    Row(
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(26.dp).scale(scale).clip(CircleShape).background(fill)
+                .then(if (item.state == DynoCheck.State.WAIT) Modifier.border(2.dp, c.muted, CircleShape) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            val mark = when (item.state) { DynoCheck.State.OK -> "✓"; DynoCheck.State.HINT -> "!"; DynoCheck.State.WAIT -> "" }
+            Text(mark, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(item.title + if (item.required) "" else "  · empfohlen", color = c.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(item.value, color = if (item.state == DynoCheck.State.HINT) c.warn else c.muted, fontSize = 12.sp)
+        }
+    }
+}
+
+/** Grüne Bestätigung, wenn alles passt. */
+@Composable
+private fun ReadyBanner(visible: Boolean, text: String) {
+    val c = colors()
+    AnimatedVisibility(visible, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(c.ok.copy(alpha = 0.18f))
+                .border(1.dp, c.ok, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("✓", color = c.ok, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(text, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** Fortschritt bis zur Abschaltdrehzahl, ohne Verzögerung (folgt der Drehzahl direkt). */
+@Composable
+private fun RpmBar(fraction: Float, color: Color) {
+    val c = colors()
+    Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(c.track)) {
+        Box(Modifier.fillMaxWidth(fraction).height(10.dp).clip(RoundedCornerShape(5.dp)).background(color))
     }
 }
 

@@ -28,6 +28,8 @@ private class FakeCar : ObdTransport {
     @Volatile var carlyFormat = false
     /** false = wie der Golf 7: kein Tank über OBD-Standard (PID 2F), nur im Kombi (22D4). */
     @Volatile var standardFuel = true
+    /** Drehzahl in 1/min (für die Leistungsmessung). */
+    @Volatile var rpm = 750
     val gone = CompletableDeferred<Unit>()
     val commands = mutableListOf<String>()
     private val out = Channel<ByteArray>(Channel.UNLIMITED)
@@ -63,7 +65,7 @@ private class FakeCar : ObdTransport {
             cmd == "0180" -> "41 80 00 00 00 01"
             cmd == "01A0" -> if (standardOdometer) "41 A0 04 00 00 00" else "41 A0 00 00 00 00" // A6 Kilometerstand
             cmd == "0105" -> "41 05 7A" // 82 °C
-            cmd == "010C" -> "41 0C 0B B8"
+            cmd == "010C" -> "41 0C %02X %02X".format((rpm * 4) shr 8, (rpm * 4) and 0xFF)
             cmd == "010D" -> "41 0D 32" // 50 km/h
             cmd == "012F" -> "41 2F 80" // 50,2 %
             cmd == "01A6" -> "41 A6 00 1E 84 80" // 200 000 km
@@ -248,5 +250,19 @@ class AutoConnectTest {
         for (bad in listOf("1002", "2E2203", "3101", "1101", "04", "14FF")) {
             assertTrue(runCatching { ReadOnlyGuard.check(bad) }.isFailure, bad)
         }
+    }
+
+    @Test
+    fun leistungsmessungStopptBei4000() = withController { obd, car, _ ->
+        waitFor("online") { obd.state.value.ecuOnline }
+        car.rpm = 1300
+        assertTrue(obd.startDyno())
+        waitFor("rollt niedrig") { obd.dyno.value.minRpm == 1300.0 }
+        car.rpm = 3500
+        delay(300)
+        assertTrue(obd.dyno.value.recording, "unter 4.000 läuft die Messung weiter")
+        car.rpm = 4050
+        waitFor("stoppt von selbst") { !obd.dyno.value.recording }
+        assertTrue(obd.dyno.value.reachedStop)
     }
 }
