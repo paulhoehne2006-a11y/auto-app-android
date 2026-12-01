@@ -2,3 +2,5 @@
 # Project Settings → API → Project URL und „publishable“ (bzw. „anon“) Key.
 supabase.url=https://DEIN-PROJEKT.supabase.co
 supabase.key=sb_publishable_...
+# Optional: ein Tankerkönig-Schlüssel für alle Nutzer (Preise im Reiter „Tanken“), creativecommons.tankerkoenig.de
+# tankerkoenig.key=00000000-0000-0000-0000-000000000000

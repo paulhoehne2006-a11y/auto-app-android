@@ -16,6 +16,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
@@ -323,23 +326,19 @@ private fun AppContent(store: AppStore) {
                                 backgroundLocationOk = backgroundLocationOk,
                             )
                             Tab.VERBRAUCH -> VerbrauchScreen(data = data, store = store)
-                            Tab.TANKEN -> TankenScreen(data = data, store = store, onOpenSettings = { overlay = Overlay.SETTINGS })
+                            Tab.TANKEN -> TankenScreen(data = data, locate = { locationProvider.current() })
                             Tab.SERVICE -> Column(Modifier.fillMaxSize()) {
                                 SegmentedControl(
                                     Section.entries.map { it.label }, section.ordinal, { section = Section.entries[it] },
                                     Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp),
                                 )
+                                // Wischen nach links/rechts wechselt den Bereich, der Umschalter oben folgt
+                                val pager = rememberPagerState(initialPage = section.ordinal) { Section.entries.size }
+                                LaunchedEffect(section) { if (pager.currentPage != section.ordinal) pager.animateScrollToPage(section.ordinal) }
+                                LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { section = Section.entries[it] } }
                                 Box(Modifier.weight(1f)) {
-                                    AnimatedContent(
-                                        targetState = section,
-                                        transitionSpec = {
-                                            val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                                            (slideInHorizontally { it / 6 * dir } + fadeIn()) togetherWith (slideOutHorizontally { -it / 6 * dir } + fadeOut())
-                                        },
-                                        contentAlignment = Alignment.TopCenter,
-                                        label = "Bereich",
-                                    ) { sec ->
-                                        when (sec) {
+                                    HorizontalPager(pager, Modifier.fillMaxSize(), verticalAlignment = Alignment.Top) { page ->
+                                        when (Section.entries[page]) {
                                             Section.SERVICE -> ServiceScreen(
                                                 data = data, store = store, obd = obdState,
                                                 onReadDtcs = obd::readDtcs,

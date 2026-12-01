@@ -3,7 +3,7 @@ package de.autoapp.obd.update
 /** Version und Herkunft der App. Bei einem neuen Release VERSION erhöhen und Tag „vX.Y.Z“ auf GitHub anlegen. */
 object AppInfo {
     const val NAME = "Auto App"
-    const val VERSION = "1.3.1"
+    const val VERSION = "1.3.2"
     /** GitHub-Repository „besitzer/name“, dessen Releases der Update-Knopf prüft. */
     const val GITHUB_REPO = "tn082k6/auto-app"
 }

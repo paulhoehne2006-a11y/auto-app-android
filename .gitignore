@@ -16,3 +16,4 @@ project.xcworkspace/
 # Supabase-Zugang (Konto & Sync)
 supabase.properties
 /AutoApp-android.apk
+/androidApp/autoapp.keystore

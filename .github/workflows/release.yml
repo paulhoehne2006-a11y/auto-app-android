@@ -3,6 +3,8 @@
 #
 # Optional unter Settings → Secrets and variables → Actions:
 #   SUPABASE_URL, SUPABASE_KEY (nur der publishable Key!) – sonst bauen die Dateien ohne Konto & Abgleich.
+#   ANDROID_KEYSTORE_BASE64 – fester Signaturschlüssel, damit Android-Updates sich installieren lassen.
+#   TANKERKOENIG_KEY – ein Schlüssel für alle Nutzer, sonst zeigt „Tanken“ die Tankstellen ohne Preise.
 name: Release
 
 on:
@@ -67,6 +69,19 @@ jobs:
           if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_KEY" ]; then
             printf 'supabase.url=%s\nsupabase.key=%s\n' "$SUPABASE_URL" "$SUPABASE_KEY" > supabase.properties
           fi
+      - name: Tankerkönig-Schlüssel (falls hinterlegt)
+        shell: bash
+        env:
+          TANKERKOENIG_KEY: ${{ secrets.TANKERKOENIG_KEY }}
+        run: |
+          if [ -n "$TANKERKOENIG_KEY" ]; then echo "tankerkoenig.key=$TANKERKOENIG_KEY" >> supabase.properties; fi
+      - name: Android-Signaturschlüssel (falls hinterlegt)
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > androidApp/autoapp.keystore; fi
       - name: Testen
         if: matrix.os == 'ubuntu-latest'
         run: ./gradlew :shared:desktopTest

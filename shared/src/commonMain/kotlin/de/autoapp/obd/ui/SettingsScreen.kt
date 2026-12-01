@@ -20,12 +20,39 @@ fun SettingsScreen(data: AppData, store: AppStore, onBack: () -> Unit, onOpenAda
     val c = colors()
     var editOdo by remember { mutableStateOf(false) }
     var editFuel by remember { mutableStateOf(false) }
-    var editKey by remember { mutableStateOf(false) }
+    var editCar by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     val storageProblem by store.storageProblem.collectAsState()
 
     ScreenColumn {
         ScreenHeader("Einstellungen", onBack = onBack)
+
+        AppCard(spacing = 6.dp) {
+            Label("Mein Auto")
+            ListRow(
+                data.profile.name, data.profile.model.ifBlank { "Modell eintragen" },
+                trailingText = "ändern", onClick = { editCar = true },
+            )
+            CardDivider()
+            Text("Kraftstoff", color = c.muted, fontSize = 12.sp)
+            val fuels = listOf("Diesel", "Super E5", "Super E10")
+            SegmentedControl(
+                fuels, fuels.indexOfFirst { data.profile.fuelType.contains(it.removePrefix("Super "), true) }.coerceAtLeast(0),
+                { store.setProfile(data.profile.copy(fuelType = fuels[it])) },
+            )
+            CardDivider()
+            ListRow(
+                "Kilometerstand", "Nur nötig, wenn das Auto ihn nicht selbst meldet",
+                trailingText = data.odometerKm?.let { "${it.de()} km" } ?: "eintragen",
+                onClick = { editOdo = true },
+            )
+            CardDivider()
+            ListRow(
+                "Tankinhalt", "Wird mit Adapter automatisch gelesen",
+                trailingText = data.fuelLiters?.let { "${it.de(0)} von ${data.profile.tankCapacityL.de(0)} l" } ?: "eintragen",
+                onClick = { editFuel = true },
+            )
+        }
 
         AppCard(spacing = 4.dp) {
             Label("Darstellung")
@@ -33,35 +60,6 @@ fun SettingsScreen(data: AppData, store: AppStore, onBack: () -> Unit, onOpenAda
         }
 
         HeroImageSettings(data, store)
-
-        AppCard(spacing = 6.dp) {
-            Label("Auto")
-            ListRow(
-                "Kilometerstand", "Wenn das Auto ihn nicht liefert, von Hand eintragen",
-                trailingText = data.odometerKm?.let { "${it.de()} km" } ?: "eintragen",
-                onClick = { editOdo = true },
-            )
-            CardDivider()
-            ListRow(
-                "Tankinhalt", "Schätzung, nach Volltankung automatisch voll",
-                trailingText = data.fuelLiters?.let { "${it.de(0)} von ${data.profile.tankCapacityL.de(0)} l" } ?: "eintragen",
-                onClick = { editFuel = true },
-            )
-        }
-
-        AppCard(spacing = 6.dp) {
-            Label("Fahrzeug")
-            val profile = de.autoapp.obd.BrandProfile.of(data.profile.brand)
-            SegmentedControl(
-                de.autoapp.obd.BrandProfile.entries.map { it.label },
-                de.autoapp.obd.BrandProfile.entries.indexOf(profile),
-                { store.setBrand(de.autoapp.obd.BrandProfile.entries[it].key) },
-            )
-            Text(
-                de.autoapp.obd.VehicleProfiles.describe(profile, data.vehicle?.vin),
-                color = c.muted, fontSize = 12.sp, lineHeight = 17.sp,
-            )
-        }
 
         AppCard(spacing = 6.dp) {
             Label("Mitteilungen")
@@ -74,19 +72,20 @@ fun SettingsScreen(data: AppData, store: AppStore, onBack: () -> Unit, onOpenAda
 
         AppCard(spacing = 6.dp) {
             Label("OBD2-Adapter")
-            ListRow("Adapter & Diagnose", "Verbinden, Live-Werte, Fehlercodes, Konsole", onClick = onOpenAdapter) {
+            ListRow("Adapter verbinden", "Bluetooth- oder WLAN-Adapter, Live-Werte, Fehlercodes", onClick = onOpenAdapter) {
                 androidx.compose.material3.Icon(AppIcons.ChevronRight, null, tint = c.muted)
             }
-        }
-
-        AppCard(spacing = 6.dp) {
-            Label("Tankpreise")
-            ListRow(
-                "Tankerkönig-API-Schlüssel",
-                "Für Preise in der Nähe (creativecommons.tankerkoenig.de)",
-                trailingText = if (data.tankerkoenigKey.isBlank()) "fehlt" else "gesetzt",
-                trailingColor = if (data.tankerkoenigKey.isBlank()) c.warn else c.ok,
-                onClick = { editKey = true },
+            CardDivider()
+            Text("Hersteller (für Zusatzwerte wie Tank in Litern)", color = c.muted, fontSize = 12.sp)
+            val profile = de.autoapp.obd.BrandProfile.of(data.profile.brand)
+            SegmentedControl(
+                de.autoapp.obd.BrandProfile.entries.map { it.label },
+                de.autoapp.obd.BrandProfile.entries.indexOf(profile),
+                { store.setBrand(de.autoapp.obd.BrandProfile.entries[it].key) },
+            )
+            Text(
+                de.autoapp.obd.VehicleProfiles.describe(profile, data.vehicle?.vin),
+                color = c.muted, fontSize = 12.sp, lineHeight = 17.sp,
             )
         }
 
@@ -105,9 +104,8 @@ fun SettingsScreen(data: AppData, store: AppStore, onBack: () -> Unit, onOpenAda
         storageProblem?.let { Text(it, color = c.bad, fontSize = 13.sp, lineHeight = 18.sp) }
 
         Text(
-            "Die App liest nur. Sie sendet keine Schreib-, Codier- oder Löschbefehle ans Auto.\n" +
-                (store.storageLocation?.let { "Deine Daten werden auf diesem Gerät gespeichert: $it" }
-                    ?: "Auf dieser Plattform werden die Daten nicht gespeichert."),
+            "Die App liest nur. Sie sendet keine Schreib-, Codier- oder Löschbefehle ans Auto. " +
+                "Deine Daten bleiben auf diesem Gerät – und mit Konto zusätzlich in deinem Konto.",
             color = c.muted, fontSize = 12.sp, lineHeight = 17.sp,
         )
     }
@@ -132,10 +130,22 @@ fun SettingsScreen(data: AppData, store: AppStore, onBack: () -> Unit, onOpenAda
             AppTextField(text, { text = it }, "Liter (Tank ${data.profile.tankCapacityL.de(0)} l)", keyboardType = KeyboardType.Decimal)
         }
     }
-    if (editKey) {
-        var text by remember { mutableStateOf(data.tankerkoenigKey) }
-        FormDialog("Tankerkönig-Schlüssel", onDismiss = { editKey = false }, onConfirm = { store.setTankerkoenigKey(text); true }) {
-            AppTextField(text, { text = it }, "API-Schlüssel")
+    if (editCar) {
+        var name by remember { mutableStateOf(data.profile.name) }
+        var model by remember { mutableStateOf(data.profile.model) }
+        var tank by remember { mutableStateOf(data.profile.tankCapacityL.de(0)) }
+        var err by remember { mutableStateOf<String?>(null) }
+        FormDialog("Mein Auto", onDismiss = { editCar = false }, error = err, onConfirm = {
+            val l = parseGermanNumber(tank)
+            when {
+                name.isBlank() -> { err = "Bitte einen Namen eingeben"; false }
+                l == null || l < 20 || l > 200 -> { err = "Tankgröße bitte in Litern (20–200)"; false }
+                else -> { store.setProfile(data.profile.copy(name = name.trim(), model = model.trim(), tankCapacityL = l)); true }
+            }
+        }) {
+            AppTextField(name, { name = it.take(30) }, "Name, z. B. Mein Golf")
+            AppTextField(model, { model = it.take(40) }, "Modell, z. B. Golf 7 2.0 TDI")
+            AppTextField(tank, { tank = it }, "Tankgröße in Litern", keyboardType = KeyboardType.Decimal)
         }
     }
     if (confirmClear) {

@@ -213,6 +213,34 @@ fun StartScreen(
             }
         }
 
+        // Parkplatz – gleich unter Tank und Reichweite
+        ParkingCard(parking = data.parking, store = store)
+        if (!backgroundLocationOk && obd.remembered != null) {
+            Text(
+                "Damit der Parkplatz auch mit dem Handy in der Tasche gespeichert wird: iPhone-Einstellungen → Auto App → " +
+                    "Standort → „Immer“.",
+                color = c.warn, fontSize = 12.sp, lineHeight = 17.sp,
+            )
+        }
+
+
+        // Erste Schritte: noch nie ein Adapter verbunden
+        if (obd.remembered == null && data.vehicle == null && !live) {
+            AppCard(onClick = onOpenAdapter) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("OBD2-Adapter verbinden", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Adapter in die Buchse unter dem Lenkrad stecken, Zündung an, hier antippen. " +
+                                "Danach liest die App Tank, Kilometer und Fehler von selbst.",
+                            color = c.muted, fontSize = 12.sp, lineHeight = 16.sp,
+                        )
+                    }
+                    Text("›", color = c.accent, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
         // 4. Status-Chips: live vom Adapter, sonst der zuletzt gelesene Stand
         val connected = obd.conn == ConnState.CONNECTED
         val saved = data.vehicle
@@ -233,30 +261,13 @@ fun StartScreen(
         }
         val adapterLine = listOfNotNull(
             when (obd.conn) {
-                ConnState.CONNECTED -> if (obd.ecuOnline) "Adapter verbunden · Zündung an" else "Adapter verbunden · Zündung aus"
                 ConnState.CONNECTING -> "Verbinde mit dem Adapter …"
                 ConnState.WAITING -> "Wartet auf den Adapter im Auto"
                 else -> null
             },
-            saved?.takeIf { !connected }?.let { "Werte vom Adapter ${ageText(it.time)}" },
         ).joinToString(" · ")
         if (obd.conn == ConnState.CONNECTING) LoadingRow(adapterLine, c.muted)
         else if (adapterLine.isNotEmpty()) Text(adapterLine, color = c.muted, fontSize = 12.sp)
-
-        // Leistungsmessung (Prüfstand)
-        val lastRun = data.dynoRuns.firstOrNull()
-        AppCard(onClick = onOpenDyno) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Leistung messen", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        lastRun?.let { "Zuletzt ${it.peakPs.roundToInt()} PS · ${it.peakNm.roundToInt()} Nm" } ?: "PS und Drehmoment wie auf dem Prüfstand",
-                        color = c.muted, fontSize = 12.sp,
-                    )
-                }
-                Text("›", color = c.accent, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
 
         // Rußfilter (VW-Diesel): Reinigung läuft / Beladung
         val v = data.vehicle
@@ -276,6 +287,20 @@ fun StartScreen(
                     }
                     Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(if (v.dpfRegenActive == true && live) c.warn else c.ok))
                 }
+            }
+        }
+
+        // 5. Nächste Erinnerung
+        val next = data.reminders.minByOrNull { it.due }
+        if (next != null) {
+            val days = today().daysUntil(next.due)
+            AppCard {
+                ListRow(
+                    title = "Nächste Erinnerung: ${next.title}",
+                    subtitle = next.due.de(),
+                    trailingText = if (days <= 0) "fällig" else if (days == 1) "in 1 Tag" else "in $days Tagen",
+                    trailingColor = if (days <= 0) c.warn else c.accent,
+                )
             }
         }
 
@@ -304,28 +329,19 @@ fun StartScreen(
             }
         }
 
-        // 5. Nächste Erinnerung
-        val next = data.reminders.minByOrNull { it.due }
-        if (next != null) {
-            val days = today().daysUntil(next.due)
-            AppCard {
-                ListRow(
-                    title = "Nächste Erinnerung: ${next.title}",
-                    subtitle = next.due.de(),
-                    trailingText = if (days <= 0) "fällig" else if (days == 1) "in 1 Tag" else "in $days Tagen",
-                    trailingColor = if (days <= 0) c.warn else c.accent,
-                )
+        // Leistungsmessung (Prüfstand)
+        val lastRun = data.dynoRuns.firstOrNull()
+        AppCard(onClick = onOpenDyno) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Leistung messen", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        lastRun?.let { "Zuletzt ${it.peakPs.roundToInt()} PS · ${it.peakNm.roundToInt()} Nm" } ?: "PS und Drehmoment wie auf dem Prüfstand",
+                        color = c.muted, fontSize = 12.sp,
+                    )
+                }
+                Text("›", color = c.accent, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             }
-        }
-
-        // 6. Parkplatz
-        ParkingCard(parking = data.parking, store = store)
-        if (!backgroundLocationOk && obd.remembered != null) {
-            Text(
-                "Damit der Parkplatz auch mit dem Handy in der Tasche gespeichert wird: iPhone-Einstellungen → Auto App → " +
-                    "Standort → „Immer“.",
-                color = c.warn, fontSize = 12.sp, lineHeight = 17.sp,
-            )
         }
 
         // Warnung, bevor die 7-Tage-Signatur von Xcode abläuft (danach startet die App nicht mehr)

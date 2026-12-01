@@ -6,7 +6,7 @@ Dazu kommen Tankbuch, Serviceheft, Rechnungen, ABE-Papiere, Parkplatz und ein Ab
 
 > `CLAUDE_4.md` schlägt Flutter vor. Entschieden wurde für Kotlin Multiplatform. Dieses README beschreibt den aktuellen Stand.
 
-**Aktuelle Version:** 1.3.1 ([Releases](https://github.com/tn082k6/auto-app/releases))
+**Aktuelle Version:** 1.3.2 ([Releases](https://github.com/tn082k6/auto-app/releases))
 
 ### 📱 Android: [App herunterladen (AutoApp-android.apk)](https://github.com/tn082k6/auto-app/releases/latest/download/AutoApp-android.apk)
 
@@ -214,7 +214,10 @@ neuere Änderung, Gelöschtes bleibt gelöscht. Hell/Dunkel und der gemerkte Ada
    Release an (falls es fehlt), testet und hängt `AutoApp-android.apk`, `AutoApp-windows.msi` und `AutoApp-mac.dmg` an.
    Danach bietet der Update-Knopf sie zum Download an. Für Konto & Abgleich in den Dateien unter
    *Settings → Secrets → Actions* `SUPABASE_URL` und `SUPABASE_KEY` (publishable) hinterlegen.
-   Die APK ist mit einem Debug-Schlüssel signiert; eine selbst gebaute Version vorher deinstallieren.
+   Die APK wird mit `androidApp/autoapp.keystore` signiert (nicht im Repo). Damit GitHub denselben Schlüssel nutzt:
+   `base64 -i androidApp/autoapp.keystore | pbcopy` und unter *Settings → Secrets → Actions* als
+   `ANDROID_KEYSTORE_BASE64` einfügen. Ohne das Secret signiert GitHub mit einem Zufallsschlüssel – dann lässt sich
+   eine vorhandene Installation nicht aktualisieren (vorher deinstallieren).
    Startet der Workflow nach dem Tag-Push nicht, von Hand: `gh workflow run release.yml -f tag=vX.Y.Z`.
    Wer Änderungen an `.github/workflows/` pusht, braucht im GitHub-Zugang das Recht `workflow`
    (`gh auth refresh -h github.com -s workflow`).

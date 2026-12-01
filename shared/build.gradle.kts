@@ -18,6 +18,8 @@ if (withAndroid) {
         namespace = "de.autoapp.obd.shared"
         compileSdk = 36
         minSdk = 26
+        // Ohne das fehlen Bilder und Schriften (composeResources) in der APK → Absturz beim Start
+        androidResources { enable = true }
     }
 }
 
@@ -30,8 +32,11 @@ val supabaseProps = Properties().apply {
 val generateSyncConfig by tasks.registering {
     val url = supabaseProps.getProperty("supabase.url", "").trim()
     val key = supabaseProps.getProperty("supabase.key", "").trim()
+    // Ein Tankerkönig-Schlüssel für alle Nutzer (optional): tankerkoenig.key in supabase.properties oder TANKERKOENIG_KEY
+    val fuelKey = (supabaseProps.getProperty("tankerkoenig.key") ?: System.getenv("TANKERKOENIG_KEY") ?: "").trim()
     inputs.property("url", url)
     inputs.property("key", key)
+    inputs.property("fuelKey", fuelKey)
     outputs.dir(syncConfigDir)
     doLast {
         val f = syncConfigDir.get().file("de/autoapp/obd/sync/SyncConfig.kt").asFile
@@ -42,6 +47,7 @@ val generateSyncConfig by tasks.registering {
                 "internal object SyncConfig {\n" +
                 "    const val URL = \"$url\"\n" +
                 "    const val KEY = \"$key\"\n" +
+                "    const val TANKERKOENIG = \"$fuelKey\"\n" +
                 "}\n"
         )
     }
@@ -126,7 +132,7 @@ compose.desktop {
             // Msi/Exe muss auf einem Windows-PC gebaut werden, Dmg auf dem Mac.
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg)
             packageName = "AutoApp OBD"
-            packageVersion = "1.3.1"
+            packageVersion = "1.3.2"
             macOS { iconFile.set(project.file("icons/AutoApp.icns")) }
             windows {
                 iconFile.set(project.file("icons/AutoApp.ico"))
