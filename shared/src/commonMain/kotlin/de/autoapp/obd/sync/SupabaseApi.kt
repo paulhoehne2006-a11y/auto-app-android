@@ -150,40 +150,6 @@ class SupabaseApi(baseUrl: String, private val apiKey: String) {
         throw SyncException("$what: Server antwortet mit ${r.status.value}.$hint")
     }
 
-    // ---------- KI-Auslesen ----------
-
-    /**
-     * Schickt Seiten an die Supabase-Funktion „read-document“ (Claude) und gibt die gelesenen Felder als JSON zurück.
-     * @param kind "part" (ABE, Gutachten …) oder "invoice"
-     */
-    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
-    suspend fun readDocument(s: Session, kind: String, files: List<de.autoapp.obd.data.PickedFile>): String {
-        val body = buildJsonObject {
-            put("kind", kind)
-            put("files", buildJsonArray {
-                files.forEach { f ->
-                    add(buildJsonObject {
-                        put("mediaType", de.autoapp.obd.data.DocumentAi.mediaType(f))
-                        put("data", kotlin.io.encoding.Base64.encode(f.bytes))
-                    })
-                }
-            })
-        }
-        val r = http.post("$base/functions/v1/read-document") {
-            authHeaders(s); contentType(ContentType.Application.Json); setBody(body.toString())
-        }
-        val text = r.bodyAsText()
-        if (r.status.value in 200..299) return text
-        val msg = runCatching { json.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
-        throw SyncException(
-            msg ?: when (r.status.value) {
-                401 -> "Anmeldung abgelaufen. Bitte neu anmelden."
-                404 -> "Die KI-Funktion ist auf dem Server noch nicht eingerichtet (docs/ki-auslesen.md)."
-                else -> "KI-Auslesen fehlgeschlagen (${r.status.value})."
-            },
-        )
-    }
-
     // ---------- Daten ----------
 
     /** Gespeicherter Stand des Kontos als JSON (Format wie autoapp.json) oder null. */

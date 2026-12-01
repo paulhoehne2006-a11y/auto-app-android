@@ -385,7 +385,7 @@ private fun PartForm(
     val added = remember { mutableStateListOf<PickedFile>().also { it.addAll(initialFiles) } }
 
     val scope = rememberCoroutineScope()
-    val ai = rememberDocumentAi(store, "part") { text ->
+    val ai = rememberDocumentAi { text ->
         val d = DocumentAi.parsePart(text)
         var n = 0
         fun fill(cur: String, v: String?, set: (String) -> Unit) { val nv = fillIfBlank(cur, v); if (nv != cur) { set(nv); n++ } }

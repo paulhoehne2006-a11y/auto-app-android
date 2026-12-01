@@ -307,7 +307,7 @@ private fun InvoiceForm(
     val added = remember { mutableStateListOf<PickedFile>().also { it.addAll(initialFiles) } }
 
     val scope = rememberCoroutineScope()
-    val ai = rememberDocumentAi(store, "invoice") { text ->
+    val ai = rememberDocumentAi { text ->
         val d = DocumentAi.parseInvoice(text)
         var n = 0
         fun fill(cur: String, v: String?, set: (String) -> Unit) { val nv = fillIfBlank(cur, v); if (nv != cur) { set(nv); n++ } }

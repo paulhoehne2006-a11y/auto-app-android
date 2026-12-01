@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.sp
 import de.autoapp.obd.data.AppStore
 import de.autoapp.obd.data.Attachment
 import de.autoapp.obd.data.PickedFile
+import de.autoapp.obd.data.canRecognizeText
+import de.autoapp.obd.data.recognizeText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -25,8 +27,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /*
- * KI-Auslesen in den Formularen „Neues Anbauteil“ und „Neue Rechnung“:
- * Datei rein → Claude liest sie → leere Felder werden ausgefüllt.
+ * Automatisches Auslesen in den Formularen „Neues Anbauteil“ und „Neue Rechnung“:
+ * Datei rein → das iPhone erkennt den Text (ohne Server) → leere Felder werden ausgefüllt.
  */
 
 class DocumentAiRunner internal constructor(private val start: (List<PickedFile>) -> Unit) {
@@ -42,29 +44,31 @@ class DocumentAiRunner internal constructor(private val start: (List<PickedFile>
 }
 
 /**
- * @param kind "part" oder "invoice"
- * @param onResult bekommt das JSON der KI und gibt zurück, wie viele Felder ausgefüllt wurden
+ * @param onResult bekommt den erkannten Text und gibt zurück, wie viele Felder ausgefüllt wurden
  */
 @Composable
-fun rememberDocumentAi(store: AppStore, kind: String, onResult: (String) -> Int): DocumentAiRunner {
+fun rememberDocumentAi(onResult: (String) -> Int): DocumentAiRunner {
     val scope = rememberCoroutineScope()
     val latest by rememberUpdatedState(onResult)
-    return remember(store, kind) {
+    return remember {
         lateinit var runner: DocumentAiRunner
         runner = DocumentAiRunner { files ->
+            if (!canRecognizeText) return@DocumentAiRunner
             scope.launch {
                 runner.busy = true; runner.message = null; runner.failed = false
                 try {
-                    val text = store.sync.readDocument(kind, files)
-                    val filled = latest(text)
-                    runner.message = if (filled > 0) "$filled Felder von der KI ausgefüllt – bitte kurz prüfen."
-                    else "Die KI hat nichts Neues gefunden."
+                    val text = recognizeText(files)
+                    val filled = if (text.isBlank()) 0 else latest(text)
+                    runner.message = when {
+                        text.isBlank() -> "Kein Text erkannt. Tipp: Seite gerade und hell scannen."
+                        filled > 0 -> "$filled Felder automatisch ausgefüllt – bitte kurz prüfen."
+                        else -> "Nichts Neues gefunden."
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     runner.failed = true
-                    runner.message = (e as? de.autoapp.obd.sync.SyncException)?.message
-                        ?: "KI-Auslesen fehlgeschlagen: keine Verbindung oder unlesbare Antwort."
+                    runner.message = "Auslesen fehlgeschlagen."
                 } finally {
                     runner.busy = false
                 }
@@ -74,24 +78,24 @@ fun rememberDocumentAi(store: AppStore, kind: String, onResult: (String) -> Int)
     }
 }
 
-/** Gespeicherte Seiten wieder als Datei laden, damit die KI sie lesen kann. */
+/** Gespeicherte Seiten wieder als Datei laden, damit sie gelesen werden können. */
 suspend fun AppStore.pickedFilesOf(kept: List<Attachment>, added: List<PickedFile>): List<PickedFile> =
     withContext(Dispatchers.IO) {
         kept.mapNotNull { a -> attachments.read(a)?.let { PickedFile(it, a.file.substringAfterLast('.', "jpg"), a.name) } }
     } + added
 
-/** Zeile unter den Dokumenten: Knopf „Mit KI auslesen“, Ladeanzeige oder Ergebnis. */
+/** Zeile unter den Dokumenten: Knopf „Automatisch auslesen“, Ladeanzeige oder Ergebnis. */
 @Composable
 fun DocumentAiBar(runner: DocumentAiRunner, hasFiles: Boolean, onRun: () -> Unit) {
     val c = colors()
     when {
-        runner.busy -> LoadingRow("KI liest das Dokument …", c.glow)
-        hasFiles -> Row(
+        runner.busy -> LoadingRow("Dokument wird gelesen …", c.glow)
+        hasFiles && canRecognizeText -> Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PillButton("Mit KI auslesen", onClick = onRun, icon = AppIcons.Sparkle, primary = false, modifier = Modifier.weight(1f))
+            PillButton("Automatisch auslesen", onClick = onRun, icon = AppIcons.Sparkle, primary = false, modifier = Modifier.weight(1f))
         }
     }
     runner.message?.let { Text(it, color = if (runner.failed) c.warn else c.ok, fontSize = 12.sp, lineHeight = 16.sp) }
