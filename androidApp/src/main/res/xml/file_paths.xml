@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Rechnungen und ABE-Scans im App-Ordner zum Öffnen in anderen Apps freigeben (nur auf Anfrage, nur lesen) -->
+    <files-path name="daten" path="." />
+    <cache-path name="cache" path="." />
+</paths>

@@ -1,21 +1,29 @@
 package de.autoapp.obd.android
 
 import android.Manifest
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import de.autoapp.obd.AndroidApp
 import de.autoapp.obd.App
-import de.autoapp.obd.data.AndroidStorage
 
 class MainActivity : ComponentActivity() {
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Randlos: die App zeichnet unter Statusleiste und Gestenleiste (durchsichtig), wie auf dem iPhone
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
         super.onCreate(savedInstanceState)
-        AndroidStorage.filesDir = filesDir.absolutePath
+        AndroidApp.init(this)
         val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
         } else {
@@ -24,6 +32,16 @@ class MainActivity : ComponentActivity() {
         permissionLauncher.launch(perms)
         preferHighRefreshRate()
         setContent { App() }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AndroidApp.onStart(this)
+    }
+
+    override fun onStop() {
+        AndroidApp.onStop()
+        super.onStop()
     }
 
     /**

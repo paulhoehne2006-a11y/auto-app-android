@@ -22,7 +22,8 @@ private class AndroidNotifier(private val ctx: Context, private val ask: () -> U
             nm?.createNotificationChannel(NotificationChannel(CHANNEL, "Auto", NotificationManager.IMPORTANCE_DEFAULT))
         }
         val n = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(smallIcon(ctx))
+            .setColor(0xFF818CF8.toInt())
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)

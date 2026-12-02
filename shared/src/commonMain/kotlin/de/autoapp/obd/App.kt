@@ -341,9 +341,14 @@ private fun AppContent(store: AppStore) {
                                 onOpenCosts = { overlay = Overlay.COSTS },
                                 onOpenService = { section = Section.SERVICE; goTab(Tab.SERVICE) },
                                 backgroundLocationOk = backgroundLocationOk,
+                                // Ziehen zum Aktualisieren: Fehlercodes vom Auto neu lesen (wenn verbunden) und mit dem Konto abgleichen
+                                onRefresh = {
+                                    if (obdState.conn == ConnState.CONNECTED) obd.readDtcs()
+                                    if (store.sync.state.value.configured) store.sync.syncNow()
+                                },
                             )
                             Tab.VERBRAUCH -> VerbrauchScreen(data = data, store = store)
-                            Tab.TANKEN -> TankenScreen(data = data, locate = { locationProvider.current() })
+                            Tab.TANKEN -> TankenScreen(data = data, locate = { locationProvider.current() }, onSaveKey = { store.setTankerkoenigKey(it) })
                             Tab.SERVICE -> Column(Modifier.fillMaxSize()) {
                                 SegmentedControl(
                                     Section.entries.map { it.label }, section.ordinal, { section = Section.entries[it] },

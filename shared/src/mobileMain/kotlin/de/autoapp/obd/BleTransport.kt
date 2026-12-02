@@ -257,14 +257,20 @@ class BleDiscovery : AdapterDiscovery {
         }
 }
 
-actual fun platformDiscovery(): AdapterDiscovery? = BleDiscovery()
+actual fun platformDiscovery(): AdapterDiscovery? = mobileDiscovery()
+
+/** iPhone: nur Bluetooth LE; Android: Bluetooth LE und klassisches Bluetooth (SPP). */
+internal expect fun mobileDiscovery(): AdapterDiscovery
+
+/** Gemerkter Adapter, der kein BLE ist (Android: klassisches Bluetooth). null = geht hier nicht. */
+internal expect fun otherReconnect(adapter: RememberedAdapter): ObdTransport?
 
 /**
  * Gemerkten BLE-Adapter direkt ansprechen, ohne Suche. Auf dem iPhone bleibt der Verbindungswunsch
  * beim System liegen, bis der Adapter erreichbar ist (auch wenn die App im Hintergrund ist).
  */
 actual fun reconnectTransport(adapter: RememberedAdapter): ObdTransport? =
-    if (adapter.kind == AdapterKind.BLE) bleTransport(adapter.id, adapter.name) { Peripheral(adapter.id.toIdentifier()) } else null
+    if (adapter.kind == AdapterKind.BLE) bleTransport(adapter.id, adapter.name) { Peripheral(adapter.id.toIdentifier()) } else otherReconnect(adapter)
 
 /** iPhone: eigene CoreBluetooth-Anbindung ([IosBleTransport]); Android: Kable ([BleTransport]). */
 internal expect fun bleTransport(id: String, name: String, kable: () -> Peripheral): ObdTransport

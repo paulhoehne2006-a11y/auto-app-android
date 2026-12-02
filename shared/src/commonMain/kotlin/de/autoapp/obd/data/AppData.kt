@@ -170,8 +170,8 @@ data class AppData(
     val reminders: List<Reminder> = emptyList(),
     val parking: Parking? = null,
     val darkMode: Boolean = true,
-    /** Bild oben auf der Startseite: "logo" (Standard), "golf" (Beispielbild) oder "own" (eigenes Bild). Nur auf diesem Gerät. */
-    val heroImage: String = "logo",
+    /** Bild oben auf der Startseite: "logo", "golf" (Beispielbild, Standard) oder "own" (eigenes Bild). Nur auf diesem Gerät. */
+    val heroImage: String = "golf",
     /** Eigenes Autobild für [heroImage] = "own". */
     val heroPhoto: Attachment? = null,
     /** true, solange die Beispieldaten nicht entfernt wurden. */

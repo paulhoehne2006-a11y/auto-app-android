@@ -46,6 +46,9 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -108,12 +111,12 @@ val LocalHeaderState = compositionLocalOf<HeaderState?> { null }
 
 /** Scrollbare Seite. Ist der große Titel hinausgescrollt, blendet oben eine kleine Kopfzeile ein. */
 @Composable
-fun ScreenColumn(content: @Composable ColumnScope.() -> Unit) {
+fun ScreenColumn(onRefresh: (suspend () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val counter = remember { AppearCounter() }
     val scroll = rememberScrollState()
     val header = remember { HeaderState() }
     CompositionLocalProvider(LocalAppear provides counter, LocalScreenScroll provides scroll, LocalHeaderState provides header) {
-        Box(Modifier.fillMaxSize()) {
+        RefreshBox(onRefresh) {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(scroll).padding(ScreenPadding),
                 verticalArrangement = Arrangement.spacedBy(CardGap),
@@ -125,6 +128,51 @@ fun ScreenColumn(content: @Composable ColumnScope.() -> Unit) {
             CompactHeader(header, show)
         }
     }
+}
+
+/** Nach unten ziehen zum Aktualisieren – ruhiger Indigo-Kreis wie bei DocFlow, mit Klopfen beim Auslösen. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun RefreshBox(onRefresh: (suspend () -> Unit)?, content: @Composable BoxScope.() -> Unit) {
+    if (onRefresh == null) {
+        Box(Modifier.fillMaxSize(), content = content)
+        return
+    }
+    val c = colors()
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    var refreshing by remember { mutableStateOf(false) }
+    val state = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            haptics.tick()
+            refreshing = true
+            scope.launch {
+                try {
+                    // kurz stehen lassen, damit es nicht flackert
+                    kotlinx.coroutines.coroutineScope {
+                        launch { onRefresh() }
+                        launch { kotlinx.coroutines.delay(700) }
+                    }
+                } finally {
+                    refreshing = false
+                }
+            }
+        },
+        state = state,
+        modifier = Modifier.fillMaxSize(),
+        indicator = {
+            androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
+                state = state,
+                isRefreshing = refreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+                containerColor = c.cardHigh,
+                color = c.accent,
+            )
+        },
+        content = content,
+    )
 }
 
 @Composable

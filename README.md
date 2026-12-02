@@ -292,10 +292,25 @@ Plattform-Code: `mobileMain/BleTransport.kt` (Bluetooth LE für iOS und Android)
 3. **Release-Dateien:** Workflow steht, Release 1.2.0 ist auf GitHub, aber ohne Dateien (30.11.2026): Android scheitert
    schon beim Testen, Windows und Mac beim Bauen. Wird erst angegangen, wenn OBD mit einem echten Adapter läuft.
    Bis dahin meldet der Update-Knopf die neue Version, bietet aber nichts zum Herunterladen an.
-4. **Android: klassische Bluetooth-Adapter (SPP)** – viele günstige ELM327 sind kein BLE. Geht nur unter Android, nicht auf dem iPhone.
+4. ~~Android: klassische Bluetooth-Adapter (SPP)~~ – seit 1.4.0 drin (siehe unten), mit echtem Adapter noch zu prüfen.
 5. **TestFlight** (braucht bezahltes Apple-Entwicklerkonto): Updates ohne Kabel, keine 7-Tage-Grenze.
 
-### Neu in dieser Version (noch im Auto zu prüfen)
+### Neu in 1.4.0: Android kann jetzt alles (noch auf echten Geräten zu prüfen)
+
+- **Klassisches Bluetooth (SPP)** für günstige ELM327-Adapter: gekoppelte Geräte erscheinen sofort in der Suche, neue während der
+  Suche; beim ersten Verbinden fragt Android nach der PIN (meist `1234`). Code: `androidMain/ClassicBluetooth.android.kt`.
+- **Im Hintergrund bereit:** Mit „Automatisch verbinden“ hält ein Vordergrund-Dienst (`AutoService`) die App wach – ruhige,
+  dauerhafte Mitteilung „Wartet aufs Auto“ / „Fahrt läuft“. Laufende Ortung während der Fahrt (GPS), Adresse für Fahrtenbuch und Parkplatz.
+- **Rechnungen scannen** mit dem Dokumentenscanner von Google (Kanten, gerade rücken, mehrere Seiten) und **Texterkennung**
+  (Betrag, Datum, Werkstatt automatisch) – beides auf dem Gerät über die Play-Dienste.
+- **PDF und Bilder öffnen / Fahrtenbuch teilen** über andere Apps (FileProvider).
+- **Widget** für den Homescreen: Reichweite, Tank, Parkplatz bzw. „Unterwegs seit …“.
+- **Randlos** mit passender Statusleiste, kein weißes Aufblitzen beim Start, neues App-Icon im DocFlow-Stil, Vorhersage-Zurück-Geste.
+- **Spritpreise freischalten:** Ohne eingebauten Schlüssel zeigt „Tanken“ eine Karte zum Einfügen eines kostenlosen Tankerkönig-Schlüssels.
+- **Ziehen zum Aktualisieren** auf der Startseite (Fehlercodes neu lesen, Konto abgleichen). Golf-Bild ist jetzt Standard oben.
+- **Update-Quelle für Forks:** `-PupdateRepo=besitzer/name` beim Bauen, dann prüft der Update-Knopf dessen Releases.
+
+### Neu in 1.3 (noch im Auto zu prüfen)
 
 - **Mitteilungen** (Einstellungen → Mitteilungen): höchstens eine nach dem Abstellen (Ort, km, Tank, Reichweite, frühestens alle 30 min),
   eine beim erkannten Tanken und einmal bei unter 60 km Reichweite. Lokal auf dem Handy, kein Server.

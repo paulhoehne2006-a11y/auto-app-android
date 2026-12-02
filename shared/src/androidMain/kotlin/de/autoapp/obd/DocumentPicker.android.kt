@@ -1,7 +1,10 @@
 package de.autoapp.obd
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
@@ -9,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -17,21 +21,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import de.autoapp.obd.data.PickedFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.File
 import kotlin.math.max
 
 private const val MAX_SIDE = 2200
 
 /**
- * Android: Fotoauswahl des Systems und Dateiauswahl (PDF/Bilder).
- * Kamera-Scan fehlt noch (bräuchte einen FileProvider bzw. den ML-Kit-Dokumentenscanner).
+ * Android: Dokumentenscanner (Google ML Kit: Kanten erkennen, gerade rücken, mehrere Seiten),
+ * Fotoauswahl des Systems und Dateiauswahl (PDF/Bilder).
  */
 @Composable
 actual fun rememberDocumentPicker(onPicked: (List<PickedFile>) -> Unit, onError: (String) -> Unit): DocumentPicker {
+    val activity = LocalContext.current.findActivity()
     val context = LocalContext.current.applicationContext
     val picked by rememberUpdatedState(onPicked)
     val error by rememberUpdatedState(onError)
@@ -45,15 +55,39 @@ actual fun rememberDocumentPicker(onPicked: (List<PickedFile>) -> Unit, onError:
     }
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { handle(it) }
     val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { handle(it) }
-    return remember(photos, documents) {
+    val scanner = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        val pages = if (r.resultCode == Activity.RESULT_OK) {
+            GmsDocumentScanningResult.fromActivityResultIntent(r.data)?.pages?.map { it.imageUri }.orEmpty()
+        } else emptyList()
+        handle(pages)
+    }
+    return remember(photos, documents, scanner, activity) {
         object : DocumentPicker {
-            override val sources = listOf(PickSource.PHOTOS, PickSource.FILES)
+            override val sources = buildList {
+                if (activity != null) add(PickSource.SCAN)
+                add(PickSource.PHOTOS)
+                add(PickSource.FILES)
+            }
 
             override fun launch(source: PickSource) {
                 try {
                     when (source) {
+                        PickSource.SCAN -> {
+                            val a = activity ?: return error("Scannen geht hier nicht.")
+                            val options = GmsDocumentScannerOptions.Builder()
+                                .setGalleryImportAllowed(true)
+                                .setPageLimit(20)
+                                .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+                                .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+                                .build()
+                            GmsDocumentScanning.getClient(options).getStartScanIntent(a)
+                                .addOnSuccessListener { sender -> scanner.launch(IntentSenderRequest.Builder(sender).build()) }
+                                .addOnFailureListener {
+                                    error("Scanner nicht verfügbar – Google-Play-Dienste fehlen oder müssen aktualisiert werden. „Fotos“ geht trotzdem.")
+                                }
+                        }
                         PickSource.FILES -> documents.launch(arrayOf("application/pdf", "image/*"))
-                        else -> photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        PickSource.PHOTOS -> photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
                 } catch (e: ActivityNotFoundException) {
                     error("Keine App zum Auswählen gefunden.")
@@ -98,5 +132,44 @@ private fun decodeScaled(context: Context, uri: Uri): Bitmap? {
     return cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
 }
 
-/** Öffnen mit anderen Apps bräuchte auf Android einen FileProvider – Bilder zeigt die App selbst an. */
-actual fun openWithSystem(path: String): Boolean = false
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+/** Öffnet die Datei in einer passenden App (PDF-Betrachter, Galerie) – zum Zoomen, Teilen, Drucken. */
+actual fun openWithSystem(path: String): Boolean {
+    val ctx = AndroidApp.contextOrNull ?: return false
+    return try {
+        val file = File(path)
+        if (!file.exists()) return false
+        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.dateien", file)
+        val type = when (file.extension.lowercase()) {
+            "pdf" -> "application/pdf"
+            "png" -> "image/png"
+            "jpg", "jpeg" -> "image/jpeg"
+            "csv" -> "text/csv"
+            else -> "*/*"
+        }
+        // Tabellen (Fahrtenbuch) teilen – dafür gibt es fast nie eine Anzeige-App; alles andere öffnen
+        val view = if (type == "text/csv") {
+            Intent.createChooser(
+                Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                file.name,
+            )
+        } else {
+            Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val activity = AndroidApp.activity
+        if (activity != null) activity.startActivity(view)
+        else ctx.startActivity(view.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (e: ActivityNotFoundException) {
+        false
+    } catch (e: Exception) {
+        trace("Öffnen fehlgeschlagen: ${e.message}")
+        false
+    }
+}

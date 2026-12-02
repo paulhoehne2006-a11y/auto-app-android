@@ -36,7 +36,10 @@ val generateSyncConfig by tasks.registering {
     val fuelKey = (supabaseProps.getProperty("tankerkoenig.key") ?: System.getenv("TANKERKOENIG_KEY") ?: "").trim()
     inputs.property("url", url)
     inputs.property("key", key)
+    // Repository, dessen Releases der Update-Knopf prüft (für Forks: -PupdateRepo=besitzer/name)
+    val updateRepo = (findProperty("updateRepo") as String?)?.trim().orEmpty().ifEmpty { "tn082k6/auto-app" }
     inputs.property("fuelKey", fuelKey)
+    inputs.property("updateRepo", updateRepo)
     outputs.dir(syncConfigDir)
     doLast {
         val f = syncConfigDir.get().file("de/autoapp/obd/sync/SyncConfig.kt").asFile
@@ -48,6 +51,7 @@ val generateSyncConfig by tasks.registering {
                 "    const val URL = \"$url\"\n" +
                 "    const val KEY = \"$key\"\n" +
                 "    const val TANKERKOENIG = \"$fuelKey\"\n" +
+                "    const val UPDATE_REPO = \"$updateRepo\"\n" +
                 "}\n"
         )
     }
@@ -106,6 +110,9 @@ kotlin {
                     implementation(libs.kotlinx.coroutines.android)
                     implementation(libs.androidx.activity.compose) // Foto- und Dateiauswahl
                     implementation(libs.ktor.client.cio)
+                    // Kamera-Scan und Texterkennung über die Google-Play-Dienste (auf dem Gerät, ohne Server)
+                    implementation(libs.mlkit.document.scanner)
+                    implementation(libs.mlkit.text.recognition)
                 }
             }
         }
@@ -132,7 +139,7 @@ compose.desktop {
             // Msi/Exe muss auf einem Windows-PC gebaut werden, Dmg auf dem Mac.
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg)
             packageName = "AutoApp OBD"
-            packageVersion = "1.3.2"
+            packageVersion = "1.4.0"
             macOS { iconFile.set(project.file("icons/AutoApp.icns")) }
             windows {
                 iconFile.set(project.file("icons/AutoApp.ico"))

@@ -99,9 +99,10 @@ fun StartScreen(
     onOpenCosts: () -> Unit = {},
     onOpenService: () -> Unit = {},
     backgroundLocationOk: Boolean = true,
+    onRefresh: (suspend () -> Unit)? = null,
 ) {
     val c = colors()
-    ScreenColumn {
+    ScreenColumn(onRefresh = onRefresh) {
         // 1. Kopf: Begrüßung, Name, Modell, Verbindungsstatus
         val live = obd.conn == ConnState.CONNECTED
         StartHeader(data, obd, live, onOpenSettings)

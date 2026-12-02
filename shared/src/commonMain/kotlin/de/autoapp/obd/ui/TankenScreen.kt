@@ -51,7 +51,7 @@ private sealed interface Load {
 
 /** Tankstellen in der Nähe – mit Preisen, wenn verfügbar. Nichts einzurichten. */
 @Composable
-fun TankenScreen(data: AppData, locate: suspend () -> LocationResult) {
+fun TankenScreen(data: AppData, locate: suspend () -> LocationResult, onSaveKey: (String) -> Unit = {}) {
     val c = colors()
     val uri = LocalUriHandler.current
     var type by remember { mutableIntStateOf(FUEL_TYPES.indexOfFirst { data.profile.fuelType.contains(it.removePrefix("Super "), true) }.coerceAtLeast(0)) }
@@ -109,6 +109,10 @@ fun TankenScreen(data: AppData, locate: suspend () -> LocationResult) {
                 val withPrice = s.stations.any { it.price != null }
                 val sorted = if (withPrice) s.stations.sortedWith(compareBy({ it.price == null }, { it.price }, { it.distKm })) else s.stations
                 if (s.nearParking) Text("Ohne aktuellen Standort – gezeigt wird die Umgebung des Parkplatzes.", color = c.muted, fontSize = 12.sp)
+                if (!withPrice) PriceKeyCard(onOpen = { uri.openUri("https://onboarding.tankerkoenig.de/") }) { key ->
+                    onSaveKey(key)
+                    reload++
+                }
                 sorted.firstOrNull { it.price != null }?.let { best ->
                     AppCard(
                         Modifier.border(0.75.dp, c.accent.copy(alpha = 0.28f), CardShape),
@@ -167,5 +171,27 @@ private fun StationRow(s: FuelStation, rank: Int, cheapest: Boolean, onClick: ()
             s.price?.let { "${it.de(3)} €" } ?: "", color = if (cheapest) c.accent else c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
             style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = TABULAR),
         )
+    }
+}
+
+/** Ohne Schlüssel gibt es nur Tankstellen aus OpenStreetMap. Mit einem kostenlosen Tankerkönig-Schlüssel kommen Live-Preise dazu. */
+@Composable
+private fun PriceKeyCard(onOpen: () -> Unit, onSave: (String) -> Unit) {
+    val c = colors()
+    var key by remember { mutableStateOf("") }
+    AppCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(AppIcons.Euro, size = 34.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                CardTitle("Live-Preise freischalten")
+                Text("Einmal kostenlos einen Tankerkönig-Schlüssel holen (1 Minute) und hier einfügen.", color = c.muted, fontSize = 13.sp)
+            }
+        }
+        AppTextField(key, { key = it.trim() }, "API-Schlüssel", placeholder = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillButton("Schlüssel holen", onClick = onOpen, primary = false)
+            PillButton("Speichern", onClick = { onSave(key) }, enabled = key.length >= 30)
+        }
     }
 }

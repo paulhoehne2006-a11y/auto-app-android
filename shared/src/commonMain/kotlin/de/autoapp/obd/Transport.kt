@@ -17,7 +17,7 @@ interface ObdTransport {
 }
 
 @kotlinx.serialization.Serializable
-enum class AdapterKind(val label: String) { BLE("Bluetooth LE"), SERIAL("COM-Port"), WIFI("WLAN"), DEMO("Demo") }
+enum class AdapterKind(val label: String) { BLE("Bluetooth LE"), SERIAL("COM-Port"), WIFI("WLAN"), DEMO("Demo"), CLASSIC("Bluetooth") }
 
 /** Ein gefundener Adapter, mit dem man sich verbinden kann. */
 class DiscoveredAdapter(
